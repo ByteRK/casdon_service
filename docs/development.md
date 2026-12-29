@@ -8,21 +8,23 @@ yarn install
 yarn dev            # 构建前端后以 tsx watch 启动服务端（需要先准备 config.json 与私钥）
 yarn build          # typecheck + build:web + build:server
 yarn start          # 运行 dist/server/main.js
+yarn package:standalone  # 构建当前系统的独立发行包 → release/CasdonService/
 yarn typecheck
 yarn test
 ```
 
-- 配置：本地开发可复制 `config.example.json` 为 `config.json`（已忽略），设置 `adminPassword`、独立的 `operationPassword`（均不能用示例占位符且两者必须不同）、`cookieSecure: false`（HTTP 本地）、`modules.profiles.privateKeyPath` 指向本地私钥；用 `yarn sign:keygen --out-dir keys` 生成测试密钥（`keys/` 已忽略）。不要把真实规则/私钥提交。
+- 配置：本地开发可复制 `config.example.json` 为 `config.json`（已忽略），把 `publicDir` 从 `"./public"` 改为 `"./dist/public"`（或删除该字段），设置 `adminPassword`、独立的 `operationPassword`（均不能用示例占位符且两者必须不同）、`cookieSecure: false`（HTTP 本地）、`modules.profiles.privateKeyPath` 指向本地私钥；用 `yarn sign:keygen --out-dir keys` 生成测试密钥（`keys/` 已忽略）。不要把真实规则/私钥提交。
+- 独立打包：`yarn package:standalone` 只构建当前系统，要求目标系统可执行 Node SEA 注入；Linux/macOS 包必须在对应系统或 GitHub Actions 矩阵中构建。打包、发行资产与三平台工作流见 [operations.md](operations.md) §9 和 [.agents/git-release.md](../.agents/git-release.md)。
 - 单元测试直接调用 `buildApp(config)`，使用临时目录、临时 SQLite 与测试生成的 RSA 密钥，不触碰 `data/`。
 
 ## 2. 测试
 
-当前基线（`yarn test`）：**7 个测试文件 / 24 个用例**：
+当前基线（`yarn test`）：**7 个测试文件 / 25 个用例**：
 
 | 文件 | 覆盖 |
 |---|---|
 | `tests/auth.test.ts` | 健康检查、未登录 401、登录/会话/时间、未知管理路径 401/404、非法 JSON |
-| `tests/config.test.ts` | 配置优先级、相对路径基准、占位密码、二级操作密码缺失/与登录密码相同/缺失配置拒绝 |
+| `tests/config.test.ts` | 配置优先级、相对路径基准、独立可执行文件（SEA）下配置/数据/静态资源路径、占位密码、二级操作密码缺失/与登录密码相同/缺失配置拒绝 |
 | `tests/migrations.test.ts` | 模块独立版本、幂等、失败回滚、checksum 篡改/未知版本拒绝、迁移前备份 |
 | `tests/profiles-validation.test.ts` | 与 App 解析器对齐的规则校验及错误场景 |
 | `tests/profiles-signature.test.ts` | RSA-SHA256 签名/验签、keyId、篡改/错密钥/畸形包 |

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { isSea as runtimeIsSea } from 'node:sea'
 import { resolveTimeZone } from './domain/time.js'
 
 export interface AppConfig {
@@ -43,6 +44,8 @@ export interface ConfigLoadOptions {
   argv?: string[]
   env?: NodeJS.ProcessEnv
   cwd?: string
+  execPath?: string
+  sea?: boolean
 }
 
 function argument(name: string, argv: string[]): string | undefined {
@@ -113,7 +116,8 @@ export function loadConfig(options: ConfigLoadOptions = {}): AppConfig {
   const argv = options.argv ?? process.argv
   const env = options.env ?? process.env
   const cwd = options.cwd ?? process.cwd()
-  const runtimeDir = cwd
+  const sea = options.sea ?? runtimeIsSea()
+  const runtimeDir = sea ? dirname(options.execPath ?? process.execPath) : cwd
   const explicitConfig = argument('config', argv)
   const hasConfigArgument = argv.some((item) => item === '--config' || item.startsWith('--config='))
   if (hasConfigArgument && !explicitConfig) throw new Error('--config 必须指定 JSON 文件路径')
@@ -139,7 +143,9 @@ export function loadConfig(options: ConfigLoadOptions = {}): AppConfig {
       ? resolve(cwd, envPublicDir)
       : file.publicDir
         ? resolve(configDir, file.publicDir)
-        : resolve(runtimeDir, 'dist', 'public')
+        : sea
+          ? resolve(runtimeDir, 'public')
+          : resolve(runtimeDir, 'dist', 'public')
 
   const adminPassword = argument('admin-password', argv) ?? env.CASDON_ADMIN_PASSWORD ?? file.adminPassword ?? ''
   if (!adminPassword || PLACEHOLDER_PASSWORDS.has(adminPassword.trim())) {

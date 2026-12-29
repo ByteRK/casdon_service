@@ -87,9 +87,10 @@ App：  GET /api/device/casdon_link/profiles/v1/latest → 校验签名/版本/�
 | `server/modules/casdon_link/profiles/` | 校验 `validation.ts`、签名 `signature.ts`、仓储 `repository.ts`、业务 `service.ts`、路由 `routes.ts`、迁移 `migrations.ts`、装配 `index.ts` |
 | `shared/profiles.ts` | 机型规则类型、列表状态、签名包契约与序列化函数 |
 | `web/` | Vue 3 管理后台：登录页、布局、全屏动态视觉首页 `views/HomeView.vue` + `composables/useHomeScene.ts`（Canvas 几何线条/低饱和光圈）、`views/casdon_link/ProfilesView.vue`、`components/ProfileEditorDialog.vue`；视图经 `web/api/*` 适配器访问后端；样式集中在 `web/styles/`（首页为 `pages-home.css`） |
-| `tools/` | 密钥生成 `generate-keypair.mjs`、签名包离线验签 `verify-bundle.mjs`（仅 Node 内置模块） |
+| `tools/` | 密钥生成 `generate-keypair.mjs`、签名包离线验签 `verify-bundle.mjs`、独立打包 `build-standalone.mjs` |
 | `tests/` | Vitest 单元/接口/迁移/签名/设计约束测试 |
-| `deploy/` | 服务模板与最终用户部署指引 `DEPLOYMENT.md` |
+| `deploy/` | 面向独立发行包的服务模板与最终用户部署指引 `DEPLOYMENT.md` |
+| `.github/workflows/` | 推送 tag 时三平台构建独立发行包并发布 GitHub Release |
 | `data/`、`keys/`、`config*.json` | 运行数据与签名密钥（已忽略，不入 Git） |
 
 ## 5. 扩展点与边界

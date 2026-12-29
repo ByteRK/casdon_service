@@ -6,7 +6,7 @@
   "adminPassword": "replace-with-a-strong-password",
   "operationPassword": "replace-with-an-independent-operation-password",
   "dataDir": "./data",
-  "publicDir": "./dist/public",
+  "publicDir": "./public",
   "cookieSecure": true,
   "debug": false,
   "timezone": "Asia/Shanghai",

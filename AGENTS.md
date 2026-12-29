@@ -22,7 +22,7 @@
 6. **数据安全**：测试只用临时目录、临时密钥与合成的示例规则；不要把 casdon_link 的真实 `profiles.json` 写进测试/种子数据。`data/` 不要删除或手工改写。
 7. **前端约束**：样式只在 `web/styles/`（Tokens/公共类）；页面与组件禁止 `<style>`、散落色值与静态内联视觉样式；图标只用本地 FontAwesome 7 子集（`AppIcon` + `icons.ts`）；视图禁止直接 `fetch`/拼 `/api/`、禁止 `ElMessage(Box)` 与原生 confirm/alert；弹窗使用 `AppDialog`/`ConfirmDialog`；表单字段使用纵向 flex（`.field-stack`），不要把竖向字段改回 Grid 自动行。**页面文案保持简洁**：只保留必要的标签、占位符、状态、操作提示与校验错误，不堆叠“主标题—副标题—描述”，不写说明段落/营销口号（`PageHeader`/`ContentCard`/`AppDialog`/`ConfirmDialog` 不传 `description`；详见 `.agents/frontend.md`「文案与信息密度」）。
 8. **鉴权边界**：仅 `/api/admin/login` 在会话 hook 之前注册；其他 `/api/admin/*` 全部由全局 preHandler 强制校验 Cookie。新增管理路由不要绕过该 hook。未知管理路径：未登录 → 401，已登录 → 404 `{success:false,message:'接口不存在'}`。
-9. **文档与验证**：改代码后至少 `yarn typecheck`、`yarn test`、`yarn build`；改签名/接口/迁移必须补齐对应测试。README 只写功能；技术内容写 `docs/`；部署/配置变化同步 `deploy/DEPLOYMENT.md` 与 `docs/operations.md`。
+9. **文档与验证**：改代码后至少 `yarn typecheck`、`yarn test`、`yarn build`；改签名/接口/迁移必须补齐对应测试。README 只写功能；技术内容写 `docs/`；部署/配置变化同步 `deploy/DEPLOYMENT.md` 与 `docs/operations.md`。改独立打包、服务模板或 `.github/workflows/` 时，须在目标 OS 执行 `yarn package:standalone` 并核对发行包内容与部署指引；发行包根目录必须携带 `deploy/DEPLOYMENT.md`（工作流归档前校验 ≥1,000 字节）。
 
 ## 2. 按任务路由
 
@@ -37,13 +37,15 @@
 | 写/跑测试、排查失败 | `.agents/development.md` | `tests/`、`docs/development.md` |
 | 对接 Android（casdon_link） | [docs/api.md](docs/api.md)「设备端」「签名包」 | `shared/profiles.ts`、`tools/verify-bundle.mjs`、casdon_link `ProfileStore` |
 | 启动服务/配置管理员/密钥/备份/升级 | [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) | [docs/operations.md](docs/operations.md) |
+| 独立打包、tag 发版、GitHub Actions 与资产命名 | [.agents/git-release.md](.agents/git-release.md) | [docs/operations.md](docs/operations.md) §9、`.github/workflows/build-on-tag.yml`、`tools/build-standalone.mjs` |
 
 ## 3. 最小验证集
 
 ```powershell
 yarn typecheck
-yarn test            # 当前 7 文件 / 24 用例（认证、配置、迁移、校验、签名、profiles API、设计约束）
+yarn test            # 当前 7 文件 / 25 用例（认证、配置、迁移、校验、签名、profiles API、设计约束）
 yarn build           # typecheck + Vite 前端 + tsc 服务端 → dist/
+yarn package:standalone  # 当前系统独立包 → release/CasdonService/（先用临时副本冒烟；详见 .agents/git-release.md）
 ```
 
 - 改签名包格式/设备接口：除 `yarn test` 外，用真实流程走一遍机型新增/编辑/删除/设备拉取并离线验签（[docs/development.md](docs/development.md)「端到端冒烟」）。
@@ -70,10 +72,11 @@ web/                   管理后台（Vue 3 + Element Plus）；样式集中在 
 web/views/HomeView.vue 后台动态视觉空白首页（`/`）
 web/views/casdon_link/ casdon_link 应用栏目（机型规则页）
 web/components/        公共组件 + ProfileEditorDialog（机型表单弹窗）
-tools/                 离线密钥生成、签名包验签脚本
+tools/                 离线密钥生成、签名包验签、独立打包脚本（build-standalone.mjs）
 tests/                 Vitest 测试
 docs/                  当前技术文档
 deploy/                服务模板与最终部署指引 DEPLOYMENT.md
+.github/workflows/    tag 触发的三平台打包与 GitHub Release 工作流
 data/                  运行数据与备份（忽略，勿提交）
 keys/                  签名密钥（忽略，勿提交）
 ```

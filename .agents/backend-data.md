@@ -32,4 +32,4 @@
 
 ## 测试
 
-`yarn test`：7 文件 / 24 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`。测试只使用临时目录与示例规则，不使用/不写入真实 `data/`。
+`yarn test`：7 文件 / 25 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`。测试只使用临时目录与示例规则，不使用/不写入真实 `data/`。

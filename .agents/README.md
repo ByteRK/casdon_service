@@ -9,3 +9,4 @@
 | [frontend.md](frontend.md) | 前端视觉/样式/数据访问硬约束与验证 |
 | [configuration.md](configuration.md) | 配置优先级、cookieSecure、密钥路径与部署入口 |
 | [development.md](development.md) | 命令、测试基线、冒烟步骤与陷阱 |
+| [git-release.md](git-release.md) | 版本号、独立打包、tag 触发的工作流与发版检查 |

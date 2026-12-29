@@ -4,23 +4,40 @@
 
 ## 1. 运行要求与启动
 
-- Node.js ≥ 22.5（使用内置 `node:sqlite`，可能出现 ExperimentalWarning，属预期）；Yarn 1.22。
-- 构建：`yarn install` → `yarn build`（类型检查 + Vite 构建 `dist/public` + tsc 构建 `dist/server`）。
-- 启动：`yarn start`，等价于 `node --experimental-sqlite dist/server/main.js`；开发可用 `yarn dev`（先构建前端，再以 tsx watch 启动服务端）。
+- 源码构建/运行需要 Node.js ≥ 22.5（使用内置 `node:sqlite`，可能出现 ExperimentalWarning，属预期）与 Yarn 1.22；独立发行包不要求目标机器安装 Node.js 或 Yarn。
+- 同一份代码有三种运行方式（入口均为 `server/main.ts`）：
+
+```bash
+# 开发：先构建前端，再以 tsx watch 启动服务端（前端改动需重新 build:web）
+yarn install
+yarn dev
+
+# 源码构建运行：dist/server/main.js + dist/public；从仓库根目录执行
+yarn build                      # typecheck + build:web + build:server
+yarn start                      # = node --experimental-sqlite dist/server/main.js
+
+# 独立发行包（当前操作系统）：Node SEA 单文件 + public/ + deploy/ + DEPLOYMENT.md + config.example.json
+yarn package:standalone         # 输出 release/CasdonService/；脚本内部先执行 yarn build
+```
+
+- 源码运行时，默认配置、`data/`、`public/` 相对运行目录（`cwd`）；独立可执行文件（Node SEA）下，默认 `config.json`、`data/`、`public/` 均相对**程序本体所在目录**，与服务工作目录无关，适合注册为系统服务。配置文件里显式写出的相对路径仍相对配置文件所在目录。
+- 独立发行包包含 `CasdonService(.exe)`、`public/`、`deploy/`、包根 `DEPLOYMENT.md` 与 `config.example.json`，不包含源码、`node_modules/`、`data/`、`keys/`、`config.json`。发版工作流在归档前校验 `release/CasdonService/DEPLOYMENT.md` 存在且不少于 1,000 字节（见 §9）。
+- 独立发行包必须在目标操作系统上分别构建（CI 三平台矩阵）；不能直接在 Windows 上交叉生成 Linux/macOS 包。
 - 默认监听 `0.0.0.0:8090`；端口被占用或落在 Windows 保留区间时，从请求端口开始顺序上探，并在启动日志打印最终端口与本机可访问地址。脚本不要硬编码最终端口，读取启动日志/配置。
 - 本服务只提供 HTTP；域名与 TLS 由上级节点负责。部署时给出一个本地端口给 IT 映射/反代即可，例如内网 `8090`。
 
 ## 2. 配置
 
-配置来源优先级：**命令行 > 环境变量（`CASDON_*`）> JSON 配置文件 > 内置默认值**。默认读取运行目录下的 `config.json`；`--config <path>` 可显式指定，显式指定但不存在/格式错误会拒绝启动。
+配置来源优先级：**命令行 > 环境变量（`CASDON_*`）> JSON 配置文件 > 内置默认值**。默认读取运行目录（`runtimeDir`）下的 `config.json`；`--config <path>` 可显式指定，显式指定但不存在/格式错误会拒绝启动。
 
-配置文件中相对路径规则：
+运行目录（下称 `runtimeDir`）：源码运行时为 `cwd`；独立可执行文件（Node SEA）下为程序本体所在目录。相对路径规则：
 
-- `dataDir`、`publicDir` 相对**配置文件所在目录**解析；
-- `modules.<id>` 内的相对路径（如 `modules.profiles.privateKeyPath`）也相对配置文件所在目录；
-- 未在文件里设置时，`dataDir` 默认 `./data`、`publicDir` 默认 `./dist/public`，均相对运行目录。
+- 未显式指定 `--config` 时读取 `<runtimeDir>/config.json`（不存在则忽略）；显式 `--config` 相对 `cwd` 解析，文件必须存在。
+- `dataDir`、`publicDir` 来自配置文件时相对**配置文件所在目录**解析；来自 CLI/环境变量时相对 `cwd` 解析；
+- `modules.<id>` 内的相对路径（如 `modules.profiles.privateKeyPath`）也相对配置文件所在目录解析；
+- 未设置时，`dataDir` 默认为 `<runtimeDir>/data`；`publicDir` 在 SEA 下默认为 `<runtimeDir>/public`，源码运行时默认为 `<runtimeDir>/dist/public`。
 
-示例见 [config.example.json](../config.example.json)。管理员密码没有可用默认值：未配置或仍是示例占位符（`replace-with-a-strong-password` 等）时拒绝启动。
+示例见 [config.example.json](../config.example.json)；其中 `"publicDir": "./public"` 面向独立发行包。把示例复制到仓库根目录用于 `yarn start` 时，需把 `publicDir` 改为 `"./dist/public"`（或删除该字段，走源码默认值）。管理员密码没有可用默认值：未配置或仍是示例占位符（`replace-with-a-strong-password` 等）时拒绝启动。
 
 ### 2.1 关键配置项
 
@@ -31,8 +48,8 @@
 | `--admin-user` | `CASDON_ADMIN_USER` | `adminUser` | 默认 `admin` |
 | `--admin-password` | `CASDON_ADMIN_PASSWORD` | `adminPassword` | **必填**，管理员登录密码，生产使用强密码 |
 | `--operation-password` | `CASDON_OPERATION_PASSWORD` | `operationPassword` | **必填**，新增/编辑/删除机型的二级操作密码；必须与登录密码不同 |
-| `--data-dir` | `CASDON_DATA_DIR` | `dataDir` | 数据/备份目录，默认 `./data` |
-| `--public-dir` | `CASDON_PUBLIC_DIR` | `publicDir` | 前端静态资源，默认 `./dist/public` |
+| `--data-dir` | `CASDON_DATA_DIR` | `dataDir` | 数据/备份目录，默认 `<runtimeDir>/data` |
+| `--public-dir` | `CASDON_PUBLIC_DIR` | `publicDir` | 前端静态资源；SEA 默认 `<runtimeDir>/public`，源码运行默认 `<runtimeDir>/dist/public` |
 | `--app-name` | `CASDON_NAME` | `appName` | 启动日志中的系统名 |
 | `--timezone` | `CASDON_TIMEZONE` | `timezone` | IANA 时区（如 `Asia/Shanghai`）；空值跟随系统；存储一律 UTC |
 | `--debug`（布尔） | `CASDON_DEBUG` | `debug` | 开启 Fastify 访问日志，默认关闭 |
@@ -63,7 +80,7 @@
 
 ### 5.1 首次准备
 
-1. 生成密钥对（可在部署机或受控环境执行）：
+1. 在装有 Node.js ≥ 22.5 的开发机或受控环境，在源码仓库生成密钥对（独立发行包不含 Node.js 与密钥生成脚本）：
    `node tools/generate-keypair.mjs --out-dir <安全目录>`
    生成 `profiles-private.pem`（私钥）、`profiles-public.pem`（公钥），打印 `keyId`。
 2. 把**私钥**放到服务器的受控目录（例如 `<部署目录>/keys/profiles-private.pem`），在 `config.json` 配置
@@ -99,11 +116,12 @@
 
 升级：
 
-1. 备份 `data/`、`keys/` 与当前 `config.json`（密钥备份受控保管）。
-2. 更新代码（独立仓库，不修改 MacToAuthCode）；`yarn install` → `yarn build`。
-3. 重启服务；启动时自动执行模块迁移（先备份再迁移，已应用迁移 checksum 校验）。查看启动日志确认无迁移错误。
-4. 访问 `/healthz`、登录后台、确认规则版本。
-5. 如需回退版本：停服、恢复旧代码与对应数据备份（迁移只增表，通常可直接用旧数据；若新增迁移已应用，旧程序可能因未知迁移版本拒绝启动，此时必须同时恢复迁移前备份）。
+1. 停服并备份 `data/`、`keys/` 与当前 `config.json`（密钥备份受控保管）。
+2. 独立发行包：解压新版本，替换程序本体、`public/`、`deploy/`、`DEPLOYMENT.md`；保留原有的 `data/`、`keys/`、`config.json`，如新示例增加配置字段则按说明补充。
+3. 源码部署：更新代码（独立仓库，不修改 MacToAuthCode）；`yarn install` → `yarn build`。
+4. 启动服务；启动时自动执行模块迁移（先备份再迁移，已应用迁移 checksum 校验）。查看启动日志确认无迁移错误。
+5. 访问 `/healthz`、登录后台、确认规则版本与签名密钥。
+6. 如需回退版本：停服、换回旧程序/代码与对应数据备份（若新增迁移已应用，旧程序可能因未知迁移版本拒绝启动，此时必须同时恢复迁移前备份）。用备份替换数据库时需一并处理旧 `-wal`/`-shm`。
 
 常见问题：
 
@@ -121,7 +139,31 @@
 
 ## 8. 服务自启动模板
 
-- Windows：见 [deploy/windows/install-service.ps1](../deploy/windows/install-service.ps1)（使用系统自带 `sc.exe` 创建自启动服务）。
-- Linux：见 [deploy/linux/casdon-service.service](../deploy/linux/casdon-service.service) 与 [deploy/linux/casdon-service.env.example](../deploy/linux/casdon-service.env.example)。
+- Windows：见 [deploy/windows/install-service.ps1](../deploy/windows/install-service.ps1)。面向独立发行包：用系统自带 `sc.exe` 注册 `CasdonService.exe`，默认读取程序本体旁的 `config.json`，通过 `-AdminPassword`/`-OperationPassword` 等参数把凭据与端口写入服务启动命令行（限制主机管理员权限）。
+- Linux：见 [deploy/linux/casdon-service.service](../deploy/linux/casdon-service.service) 与 [deploy/linux/casdon-service.env.example](../deploy/linux/casdon-service.env.example)。模板假设独立发行包位于 `/opt/casdon_service`、以专用账号 `casdon` 运行，`ExecStart` 直接启动 `CasdonService`，并用 `/etc/casdon-service.env` 覆盖密码等配置。
 
 修改启动命令、环境变量或配置项时，两份模板、`config.example.json`、本文件与 `deploy/DEPLOYMENT.md` 要同步更新。
+
+## 9. 独立发行与 GitHub Actions 打包
+
+### 9.1 `package:standalone`（Node SEA）
+
+`yarn package:standalone` 必须在目标操作系统执行，脚本为 `tools/build-standalone.mjs`：
+
+构建使用 Node 22（工作流取最新 22.x；本次本地验证使用 22.20.0）。
+
+1. 重新执行 `yarn build`（类型检查 + Vite 构建 + tsc 构建）；
+2. 用 esbuild 将 `server/main.ts` 打成单个 CJS bundle（外置 `node:sqlite` 与 `node:sea`）；
+3. 生成 Node SEA blob，复制当前 Node 可执行文件并用 `postject` 注入 blob，生成 `CasdonService.exe`（Windows）或 `CasdonService`（Linux/macOS，非 Windows 会设置可执行权限）；
+4. 复制 `dist/public/` → `public/`、`deploy/`，并把 `config.example.json` 与 `deploy/DEPLOYMENT.md` 放到包根目录。
+
+输出目录为 `release/CasdonService/`，包内容见 §1 的说明。`build/` 与 `release/` 已被 `.gitignore` 忽略，不提交。Windows 注入后可能提示签名损坏/缺失，这是未签名的内部发行包预期现象。
+
+### 9.2 GitHub Actions 工作流
+
+- 工作流：`.github/workflows/build-on-tag.yml`；触发条件为推送任意 tag（`on.push.tags: ["*"]`），权限 `contents: write`。
+- 构建矩阵：`windows-2025`（`windows-x64`，zip）、`ubuntu-latest`（`linux-x64`，tar.gz）、`macos-15-intel`（`macos-x64`，tar.gz）。macOS 固定使用 Intel runner 产出 x64 包，避免 arm64 runner 排队；Apple Silicon 通过 Rosetta 2 运行。
+- 每个平台执行：`yarn install --frozen-lockfile` → `yarn test` → `yarn package:standalone` → 校验 `release/CasdonService/DEPLOYMENT.md` 存在且 ≥ 1,000 字节 → 归档 → 上传 workflow artifact。资产名为 `CasdonService-<tag>-<artifact>.(zip|tar.gz)`。
+- `release` job 下载三个平台的 artifact，用 `gh release create` 或 `gh release upload --clobber` 创建/更新对应 tag 的 GitHub Release 并附带全部资产。
+- 标签约定：版本号唯一来源为 `package.json#version`（当前 `0.3.0`），发布时使用对应 tag（如 `v0.3.0`）。工作流本身不校验 tag 与版本号一致，发版前需人工核对；修改版本后需重新构建 Web，页脚版本号来自构建时注入的 `__APP_VERSION__`。
+- 工作流只在推送 tag 时执行，普通分支提交不会自动打包或发布；需要重跑时，从该 tag 对应的 Actions 运行记录中重跑。
