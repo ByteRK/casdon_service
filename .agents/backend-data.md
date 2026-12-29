@@ -1,0 +1,35 @@
+# 后端、数据、迁移与接口规则
+
+完整说明见 [docs/api.md](../docs/api.md)、[docs/architecture.md](../docs/architecture.md)。
+
+## 数据库与迁移
+
+- `server/db/database.ts`：`node:sqlite`，WAL + foreign_keys + busy_timeout；默认 `data/casdon-service.db`。
+- `server/db/migrations.ts`：`module_migrations(module, version, name, checksum, applied_at)`；checksum = SHA-256(`module:version:name:sql`)。
+- 已应用迁移不可改；未知/超前版本拒绝启动；pending 时先 `VACUUM INTO` 到 `<dataDir>/backups/pre-migration-*.db`，每个迁移独立事务，失败回滚并抛出可读错误。
+- profiles 迁移 v1：`profile_drafts`（单行 id=1：config_version、document_json、updated_at、updated_by）与 `profile_releases`（config_version 唯一、envelope_json、payload_json、payload_sha256、key_id、note、profile_count、created_at、created_by）。新变化追加 v2+。
+- `profile_drafts` 在新流程中只是**内部工作副本**：保存下一版本号与当前规则内容（`config_version` = 已发布 max+1），不对外暴露；`profile_releases` 保存每次保存生效的不可变签名包。
+
+## profiles 不变量（保存即生效）
+
+- 工作副本：`ensureWorkingDraft` 无行时从最新 release 派生（版本+1）或初始空文档（v1）；对外 `GET /profiles` 返回 `state()`：`{version: 最新 release 版本或 0, keyId, updatedAt: latest.created_at 或 draft.updated_at, updatedBy, items: 工作副本中的 profiles}`。
+- 写操作（`createProfile`/`updateProfile`/`deleteProfile`）经 `mutate`：读取工作副本 → 在完整 profiles 数组上做变更 → `validateProfilesDocument(..., draft.configVersion)` 全量校验（任何错误 400 + errors，不写库）→ 若规范化 JSON 与工作副本完全相同，直接返回当前状态（不递增版本）。
+- 二级操作密码（`config.operationPassword`）：每个写操作在进入 `mutate` 前调用 `authorizeOperation`：非字符串/空 → 400 `请输入操作密码`；与配置不一致（含误用管理员登录密码）→ 403 `操作密码错误`；校验失败不读改数据、不递增版本。`verifyOperationPassword` 使用恒定时间比较，不回退校验 `adminPassword`，没有默认值，配置要求与 `adminPassword` 不同。
+- 有变化时 `commit`：要求 `draft.configVersion === maxReleaseVersion()+1`；`signProfilesBundleWithKey(payloadBytes, draft.configVersion, 服务端私钥)` 生成 envelope；事务内写入 `profile_releases`（note 空）并把工作副本升为 `configVersion+1`（内容相同、版本号+1）；随后返回最新状态。没有手动发布/上传/离线签名步骤。
+- `updateProfile` 先查目标是否存在（不存在 404），再要求请求 `profile.id.trim() === :id`（否则 400 “不能修改机型规则的 id”）；`deleteProfile` 不存在 404。
+- 设备端始终返回最大版本签名包；ETag = `"payloadSha256"`，`Cache-Control: no-cache`，支持 If-None-Match/304。无生效版本 → 404 `{success:false,message:'暂无机型规则发布'}`。
+- 签名包 JSON 字段固定：`format='casdonlink.profiles'`、`envelopeVersion=1`、`configVersion`、`keyId`（公钥 SPKI DER SHA-256 前 4 字节 hex）、`payloadSha256`、`payload`（base64）、`signature`（RSA-SHA256 over 原始 payload 字节，base64）。签名覆盖原始 payload 字节，不覆盖 envelope 其他字段；payload 根含 `formatVersion`、`configVersion`（与 envelope 一致）与 `profiles`。
+
+## API 约定
+
+- 成功 `{success:true,data}`；失败 `{success:false,message,errors?}`；`HttpError(statusCode,message,errors?)` 由全局错误处理转换。
+- 状态码：400 校验/参数/修改 id/缺少字段；401 未登录；404 不存在/未知接口；500 内部错误。
+- 写接口请求体：POST/PUT `/profiles` 为 `{ profile, operationPassword }`；DELETE `/profiles/:id` 为 `{ operationPassword }`；缺失密码 400，错误密码 403，均不产生新版本。
+- 管理端路径：`/api/admin/casdon_link/profiles/v1/profiles`（GET/POST）与 `/profiles/:id`（PUT/DELETE），全部受全局会话 preHandler 保护。没有旧 `/api/admin/profiles/v1/*` 或 draft/release 路由。
+- 未知 `/api/admin/*`：未登录 401，已登录 404。不要加旧别名/兼容回退。
+- 设备端：`GET /api/device/casdon_link/profiles/v1/latest`（原 `/api/device/profiles/v1/latest` 已移除）。
+- 修改签名包/设备接口 = 修改 App 契约，必须同步 `shared/profiles.ts`、`docs/api.md`、`tools/*`、测试，并考虑 `envelopeVersion`/`formatVersion` 扩展。
+
+## 测试
+
+`yarn test`：7 文件 / 24 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`。测试只使用临时目录与示例规则，不使用/不写入真实 `data/`。

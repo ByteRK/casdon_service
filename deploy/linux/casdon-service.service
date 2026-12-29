@@ -1,0 +1,19 @@
+[Unit]
+Description=Casdon Service (profiles configuration and distribution)
+After=network.target
+
+[Service]
+Type=simple
+User=casdon
+Group=casdon
+WorkingDirectory=/opt/casdon_service
+EnvironmentFile=/etc/casdon-service.env
+ExecStart=/usr/bin/node --experimental-sqlite /opt/casdon_service/dist/server/main.js --config /opt/casdon_service/config.json
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/opt/casdon_service/data
+
+[Install]
+WantedBy=multi-user.target

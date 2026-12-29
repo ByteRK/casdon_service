@@ -1,0 +1,267 @@
+/* casdon_link 机型规则页面与编辑弹窗的专属布局；视觉值全部来自 tokens.css。 */
+
+.profiles-page {
+  display: grid;
+  gap: var(--page-gap);
+  min-width: 0;
+}
+
+.profiles-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.profile-stat {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.profile-stat__label {
+  color: var(--ink-tertiary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.profile-stat__value {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.profile-stat__value--small {
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.profiles-errors {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: var(--leading-normal);
+}
+
+.profiles-table-wrap {
+  overflow-x: auto;
+}
+
+.profiles-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.profiles-table th,
+.profiles-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.profiles-table th {
+  color: var(--ink-tertiary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.profiles-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.profiles-table td {
+  overflow-wrap: anywhere;
+}
+
+.profiles-table__actions {
+  white-space: nowrap;
+}
+
+.profiles-table__actions .el-button + .el-button {
+  margin-left: 4px;
+}
+
+.profile-delete-error {
+  margin-bottom: 12px;
+}
+
+.profile-delete-password {
+  margin-top: var(--space-3);
+}
+
+/* 编辑弹窗 */
+
+.profile-editor {
+  display: grid;
+  gap: var(--space-5);
+  max-height: min(68vh, 720px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.profile-editor__section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.profile-editor__section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.profile-editor__title {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.profile-editor__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.profile-editor__rows {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.profile-editor__subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.profile-editor__subhead h4 {
+  color: var(--ink-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.profile-editor__subhead--spaced {
+  margin-top: var(--space-3);
+}
+
+.profile-condition-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.profile-condition-op {
+  width: 100%;
+}
+
+.profile-editor__switch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.profile-editor__switch-row .el-switch {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+
+.profile-action-group {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-secondary);
+}
+
+.profile-action-group__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.profile-action-group__title {
+  flex: 1 1 auto;
+  max-width: 360px;
+}
+
+.profile-action-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.profile-action-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.profile-action-card__head strong {
+  color: var(--ink-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.profile-action-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.profile-editor__password {
+  max-width: 420px;
+}
+
+.mono-input .el-input__inner {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 1024px) {
+  .profiles-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .profiles-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-editor__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-condition-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .profile-action-group__head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-action-group__title {
+    max-width: none;
+  }
+}

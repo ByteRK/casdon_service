@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+
+# Build / bundle / release outputs
+dist/
+build/
+release/
+coverage/
+*.tsbuildinfo
+.vite/
+.cache/
+
+# Runtime data, secrets and local configuration
+data/
+config*.json
+!config.example.json
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+keys/
+*.pem
+
+# Logs and temporary files
+*.log
+.tmp/
+*.pid
+
+# QA / local evidence
+.qa/
+.work/
+.inspect/
+artifacts/
+playwright-report/
+test-results/
+
+# Editors and OS noise
+.idea/
+.vscode/
+.fleet/
+.history/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+~$*

@@ -1,0 +1,14 @@
+# 开发与验证
+
+- 命令：`yarn install`、`yarn dev`（build:web + tsx watch）、`yarn build`（typecheck + Vite + tsc）、`yarn start`、`yarn typecheck`、`yarn test`。
+- 测试基线：7 文件 / 24 用例（见 [docs/development.md](../docs/development.md) 表格）。测试使用临时 keypair/SQLite/目录，绝不使用真实 `data/`；不要用放宽断言的方式“修复”失败。
+- 端到端冒烟（交互式编辑、自动签名）：生成 keypair → 配 config（cookieSecure:false 本地；设置 `adminPassword` 与独立的 `operationPassword`；`modules.profiles.privateKeyPath` 指向私钥）→ 登录 → `GET /api/admin/casdon_link/profiles/v1/profiles` → POST/PUT/DELETE 单条机型（请求体携带正确的 `operationPassword`）→ 每次变化后 `version` 递增并校验 `GET /api/device/casdon_link/profiles/v1/latest`（ETag/304、`tools/verify-bundle.mjs` 验签）。正式路径为 `yarn build` + `node --experimental-sqlite dist/server/main.js --config ...`。
+- 浏览器冒烟：本地 HTTP 需 `cookieSecure:false`；登录后访问 `/casdon_link/profiles`，检查列表、编辑弹窗（规则 ID 只读、字段回填）、保存后版本递增、删除确认、刷新深链正常。登录前的 `/api/admin/session` 401 是预期探测。
+- 新增模块/迁移：见 [docs/development.md](../docs/development.md) §3/§4；与 [architecture.md](architecture.md)、[backend-data.md](backend-data.md) 的边界保持一致。
+- 易错点：
+  - 应用路径统一带 `/casdon_link/`：管理页 `/casdon_link/<section>`，接口 `/api/{admin,device}/casdon_link/<module>/v1`；旧 `/profiles` 只做前端重定向，旧 `/api/*/profiles/*` 接口不再存在。
+  - 不要新增绕过 `ProfilesService` 自动签名/版本校验的写入口；内容未变化不产生新版本；编辑不允许改 id。
+  - 新增/编辑/删除机型必须校验二级操作密码（`authorizeOperation`）：缺失 400、错误 403，失败不得改数据或版本；编辑器/删除弹窗各有一个密码输入（不持久化、不写入浏览器存储）。
+  - 服务端私钥必须可读且为 RSA，配置项名是 `privateKeyPath`（不是 publicKeyPath）；缺失时 buildApp 启动失败（测试有覆盖）。
+  - SQLite 的 `-wal`/`-shm` 属于数据库；备份/复制时不能只拿主文件。
+  - Vite 临时文件走 `.tmp/vite`（vite.config.ts 已设置），避免 Windows 权限问题。

@@ -1,0 +1,20 @@
+import type { AppIconName } from './components/icons'
+
+export interface NavigationItem {
+  path: string
+  label: string
+  icon: AppIconName
+  permission: string
+}
+
+export interface NavigationSection {
+  label: string
+  items: NavigationItem[]
+}
+
+export const NAVIGATION: NavigationSection[] = [
+  {
+    label: 'casdon_link',
+    items: [{ path: '/casdon_link/profiles', label: '机型规则', icon: 'box', permission: 'profiles.read' }],
+  },
+]

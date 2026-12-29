@@ -1,0 +1,100 @@
+# 系统架构
+
+> 适用版本：`0.3.0`。与源码/测试冲突时以源码与测试为准。
+
+## 1. 系统边界
+
+- **单进程、单端口**：管理后台 SPA、`/api/admin/*`、设备接口与 `/healthz` 共用同一个 Fastify 5 监听端口（默认 `8090`，占用或被系统保留时顺序上探）。
+- **模块化单体**：所有业务模块运行在同一个进程内，按 API 路径区分；模块拥有独立的路由、迁移、service/repository、配置段与页面入口。需要拆成独立进程时，保留对外路径即可在网关/反代层分流。
+- **应用命名空间**：当前模块服务于 casdon_link App，管理页路由使用 `/casdon_link/<section>`，接口使用 `/api/admin/casdon_link/<module>/v1` 与 `/api/device/casdon_link/<module>/v1`。后续修复包管理等 casdon_link 模块沿用同一前缀。
+- **持久化**：Node 内置 `node:sqlite`（`DatabaseSync`），默认 `<dataDir>/casdon-service.db`；WAL、外键、30 秒 busy timeout；单实例假设（与 MacToAuthCode 相同）。
+- **单管理员**：只有配置里的一个管理员账号；没有账号管理、角色或权限管理接口。会话令牌由进程级随机密钥签名，服务重启后旧 Cookie 失效。机型规则的新增/编辑/删除还需输入独立的**二级操作密码**（`operationPassword`），与登录密码不同，用于防止误修改。
+- **安全边界**：这是内部服务。上级节点负责公网域名与 TLS，本服务只提供 HTTP 监听端口；服务自身不做 WAF/限流/IP 白名单。机型规则保存时由**服务端持有的私钥**自动签名（`modules.profiles.privateKeyPath`），App 内置公钥验签；私钥文件必须权限受控、不得提交仓库。
+- **与 MacToAuthCode 的关系**：独立仓库、独立进程、独立数据；不共享数据库、账号或代码。casdon_link 同时访问授权平台（发码）与本服务（取规则）。
+
+```text
+管理员浏览器 ──HTTP(S)──▶ 管理后台 SPA + /api/admin/casdon_link/*（会话鉴权）
+服务端保存规则 ──签名私钥──▶ 自动生成签名包并立即可用
+casdon_link App ────────▶ GET /api/device/casdon_link/profiles/v1/latest（公开读取，包内自带签名）
+```
+
+## 2. 模块化框架
+
+`server/core/module.ts` 定义模块契约：
+
+```ts
+interface CasdonModule {
+  id: string
+  migrations?: ModuleMigration[]              // { version, name, sql }[]，版本从 1 递增
+  register(app, ctx): void | Promise<void>    // 注册路由；ctx = { config, database }
+}
+```
+
+启动顺序（`server/app.ts`）：
+
+1. 加载配置（`server/config.ts`）。
+2. 打开 SQLite，调用 `runModuleMigrations(database, MODULES)`：校验已应用迁移的 checksum、拒绝未知版本、有 pending 时先 `VACUUM INTO` 备份到 `<dataDir>/backups/`，再逐个事务应用。
+3. 注册 `@fastify/cookie`、`/healthz`、登录/退出、全局 `/api/admin/*` 会话 preHandler、`/api/admin/session` 与 `/api/admin/time`。
+4. 按 `server/modules/index.ts` 汇总的清单依次调用 `module.register(app, ctx)`（casdon_link 应用的模块集中在 `server/modules/casdon_link/index.ts`）；模块注册自己的路由前缀。
+5. 注册统一错误处理与静态后台：存在 `publicDir` 时 `/api/` 之外未匹配的 GET 返回 `index.html`，其余返回 404 JSON。
+
+约束：
+
+- 模块之间不直接互相 import；跨模块能力通过公共契约传递。
+- 模块配置在 `config.modules.<id>`，由模块自己校验；路径类配置相对配置文件目录解析。
+- 应用命名空间与版本前缀：`/api/admin/casdon_link/<module>/v1`、`/api/device/casdon_link/<module>/v1`；同一模块的不兼容接口用 `v2`，不修改旧版本语义。
+- 管理页路由：`/casdon_link/<section>`（当前 `/casdon_link/profiles`；旧 `/profiles` 重定向保留）。
+- 迁移版本按模块独立计数（`module_migrations` 主键 `(module, version)`），不是全局版本链。
+
+### 已安装模块
+
+| 模块 | 管理端 | 设备端 | 说明 |
+|---|---|---|---|
+| `profiles` | `/api/admin/casdon_link/profiles/v1/*` | `GET /api/device/casdon_link/profiles/v1/latest` | 机型规则列表与交互式编辑；保存即校验、自动签名、立即生效；设备拉取最新签名包 |
+
+## 3. profiles 模块数据流
+
+```text
+管理页：GET  /api/admin/casdon_link/profiles/v1/profiles
+        → { version, keyId, updatedAt, updatedBy, items: DeviceProfile[] }
+管理页：表单编辑单条机型并输入二级操作密码 → POST（新增）/ PUT :id（编辑）/ DELETE :id（删除）
+服务端：
+  读取内部工作副本（Draft，版本 = 已发布 max+1）
+  → 在完整规则文档中替换/追加/删除该机型
+  → validateProfilesDocument(工作版本) 全量校验（任何错误 → 400 + errors）
+  → 内容未变化：直接返回当前状态（不产生新版本）
+  → 有变化：用签名私钥生成 envelope（configVersion = 当前工作版本）
+  → 事务写入 profile_releases（不可变签名包）+ 工作副本升为下一版本
+  → 返回最新状态（version = 当前已发布版本）
+App：  GET /api/device/casdon_link/profiles/v1/latest → 校验签名/版本/格式
+      → 原子写入本地缓存；失败/断网回退到内置 profiles.json
+```
+
+没有草稿/发布/手动签名/上传步骤。`profile_drafts` 仅作为内部工作副本保存下一版本号与当前规则内容，不对外暴露。每次成功保存都会生成一个不可变版本；版本号单调递增（App 端拒绝降级）。
+
+## 4. 目录职责
+
+| 位置 | 职责 |
+|---|---|
+| `server/main.ts` | 加载配置 → `buildApp` → 监听端口（占用时上探）→ 打印访问地址 |
+| `server/app.ts` | 核心装配、会话鉴权、错误/404 处理、模块加载、静态 SPA |
+| `server/config.ts` | CLI/环境变量/JSON/默认值解析与校验 |
+| `server/core/` | 模块契约、`AuthService`、`HttpError` |
+| `server/db/` | `Database` 封装与 `runModuleMigrations` |
+| `server/domain/time.ts` | UTC 存储、显示时区与时间戳 |
+| `server/modules/index.ts` | 已安装模块总清单（汇总各应用分组） |
+| `server/modules/casdon_link/index.ts` | casdon_link 应用的模块清单（后续修复包管理等模块在此登记） |
+| `server/modules/casdon_link/profiles/` | 校验 `validation.ts`、签名 `signature.ts`、仓储 `repository.ts`、业务 `service.ts`、路由 `routes.ts`、迁移 `migrations.ts`、装配 `index.ts` |
+| `shared/profiles.ts` | 机型规则类型、列表状态、签名包契约与序列化函数 |
+| `web/` | Vue 3 管理后台：登录页、布局、`views/casdon_link/ProfilesView.vue`、`components/ProfileEditorDialog.vue`；视图经 `web/api/*` 适配器访问后端；样式集中在 `web/styles/` |
+| `tools/` | 密钥生成 `generate-keypair.mjs`、签名包离线验签 `verify-bundle.mjs`（仅 Node 内置模块） |
+| `tests/` | Vitest 单元/接口/迁移/签名/设计约束测试 |
+| `deploy/` | 服务模板与最终用户部署指引 `DEPLOYMENT.md` |
+| `data/`、`keys/`、`config*.json` | 运行数据与签名密钥（已忽略，不入 Git） |
+
+## 5. 扩展点与边界
+
+- **新增模块**：新建 `server/modules/<app>/<id>/`（迁移、service、routes、index 导出 `CasdonModule`；casdon_link 的模块放 `server/modules/casdon_link/<id>/`），在对应应用清单（如 `server/modules/casdon_link/index.ts`）登记，由 `server/modules/index.ts` 汇总；如需页面，新增视图（casdon_link 栏目放 `web/views/casdon_link/`）与导航项；需配置则在 `config.example.json` 的 `modules.<id>` 增加示例。后续修复包管理应使用 `/api/admin/casdon_link/<module>/v1`、`/api/device/casdon_link/<module>/v1` 与 `/casdon_link/<section>`。
+- **新增管理接口**：放在模块路由中，自动受全局会话鉴权；只加当前路径，不做未登记的兼容别名。
+- **数据变化**：只能是模块迁移的新版本；不要修改已应用迁移。
+- **大文件分发（如未来的修复包/OTA）**：不要让 Node 进程长期承载大流量静态下载，优先由上级反代/对象存储处理；模块接口仍可保留签名与版本校验。
