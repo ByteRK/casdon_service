@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import Fastify, { type FastifyInstance } from 'fastify'
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import fastifyStatic from '@fastify/static'
 import type { AppConfig } from './config.js'
@@ -12,6 +12,14 @@ import { localTimestamp, timeZoneOffsetMinutes } from './domain/time.js'
 
 const SESSION_COOKIE = 'casdon_session'
 const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60
+
+/** 只有请求确认经 HTTPS（直接 TLS 或可信反代传入 X-Forwarded-Proto）时才给会话 Cookie 加 Secure。 */
+function isHttpsRequest(request: FastifyRequest) {
+  const forwarded = request.headers['x-forwarded-proto']
+  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded
+  const forwardedProto = raw?.split(',')[0]?.trim().toLowerCase()
+  return request.protocol === 'https' || forwardedProto === 'https'
+}
 
 /**
  * 服务装配：核心只负责配置、数据库/迁移、会话、统一错误、静态后台与模块加载。
@@ -48,7 +56,7 @@ export async function buildApp(config: AppConfig, options: { database?: Database
       httpOnly: true,
       sameSite: 'strict',
       path: '/',
-      secure: config.cookieSecure,
+      secure: config.cookieSecure && isHttpsRequest(request),
       maxAge: SESSION_MAX_AGE_SECONDS,
     })
     return { success: true, data: { username: config.adminUser, permissions: ['*'] } }

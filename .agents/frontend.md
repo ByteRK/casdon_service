@@ -43,4 +43,4 @@ yarn build
 ```
 
 - 静态约束：`tests/design-system.test.ts` 检查图标在本地子集、无 `<style>`/内联视觉样式、样式集中且 pages-profiles.css 无硬编码色值、视图无 fetch/`/api/`、ElMessage/原生 confirm、skip-link/aria-current/inert、表单 flex 纵向。
-- 改页面后建议用真实浏览器走一遍登录→默认首页 `/`→`/casdon_link/profiles`→编辑保存→删除确认→刷新深链；本地 HTTP 测试记得 `cookieSecure: false`。
+- 改页面后建议用真实浏览器走一遍登录→默认首页 `/`→`/casdon_link/profiles`→编辑保存→删除确认→刷新深链；本地 HTTP 也必须能走通（会话 Cookie 在 HTTP 下自动不带 Secure）。

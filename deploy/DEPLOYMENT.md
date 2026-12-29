@@ -70,7 +70,7 @@ node tools/generate-keypair.mjs --out-dir <本地密钥目录>
 - `adminPassword`（管理员登录密码）与 `operationPassword`（新增/编辑/删除机型时输入的二级操作密码）都必须改成真实强密码且两者不能相同；为空、仍是示例占位符或两者相同时服务会拒绝启动。管理员账号/密码没有后台改密入口，修改后重启生效。
 - 发行包请保留 `"publicDir": "./public"`，并保持 `public/` 与程序本体同级。如果通过 `--config` 把配置放到其他目录，配置中的所有相对路径仍以该配置文件所在目录为基准。
 - 配置优先级：**命令行参数 > `CASDON_*` 环境变量 > JSON 配置文件 > 内置默认值**。
-- 经上级 HTTPS 域名访问后台时保持 `cookieSecure: true`；如果现场直接通过内网 HTTP 访问后台（无 HTTPS），必须改为 `false`，否则登录 Cookie 不会被浏览器回传。
+- `cookieSecure` 默认 `true`：只有请求经 HTTPS（或反代传递 `X-Forwarded-Proto: https`）时，会话 Cookie 才带 `Secure`；直接通过 HTTP 访问时会自动省略 `Secure`，不需要为登录改配置。如果 HTTPS 由反向代理终止，请让代理传递 `X-Forwarded-Proto: https` 以保留 `Secure`；设为 `false` 会始终不带 `Secure`（HTTPS 下不建议）。
 - 时区只影响展示；数据库存 UTC。默认端口 `8090`；被占用会自动向后寻找可用端口并在启动日志打印最终地址，请把日志中的最终端口交给 IT。
 - 常用环境变量：`CASDON_HOST`、`CASDON_PORT`、`CASDON_ADMIN_USER`、`CASDON_ADMIN_PASSWORD`、`CASDON_OPERATION_PASSWORD`、`CASDON_DATA_DIR`、`CASDON_PUBLIC_DIR`、`CASDON_COOKIE_SECURE`、`CASDON_TIMEZONE`、`CASDON_DEBUG`、`CASDON_NAME`。
 
@@ -148,7 +148,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\windows\install-service.ps1 `
    sudo nano /etc/casdon-service.env
    sudo chmod 600 /etc/casdon-service.env
    ```
-   环境变量优先级高于 `config.json`；未在环境文件中设置的 `CASDON_*` 项沿用配置文件。`CASDON_COOKIE_SECURE` 默认在示例中注释掉，如需覆盖再取消注释。
+   环境变量优先级高于 `config.json`；未在环境文件中设置的 `CASDON_*` 项沿用配置文件。`CASDON_COOKIE_SECURE` 默认在示例中注释掉，如需强制关闭/开启 Secure 再取消注释。
 4. 安装并启动服务：
    ```bash
    sudo cp deploy/linux/casdon-service.service /etc/systemd/system/
@@ -195,7 +195,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\windows\install-service.ps1 `
 | 启动提示管理员密码未配置/为示例值 | 修改 `config.json` 的 `adminPassword`，或设置 `CASDON_ADMIN_PASSWORD` / `--admin-password` |
 | 启动提示操作密码未配置/为示例值/与登录密码相同 | 在 `config.json` 设置独立的 `operationPassword`，或设置 `CASDON_OPERATION_PASSWORD` / `--operation-password`，必须与管理员登录密码不同 |
 | 启动提示缺少 `modules.profiles.privateKeyPath` | 把私钥放到 `keys/` 并确认路径相对 `config.json` 存在、为 RSA 私钥、运行账号可读 |
-| 本地 HTTP 登录后立刻失效 | `cookieSecure` 改为 `false`（HTTP 无 TLS 时不回传 Secure Cookie）；同时检查环境文件中是否覆盖为 `true` |
+| HTTP 登录后点“机型规则”又跳回登录页 | 旧版 v0.3.0 在 HTTP 下仍无条件下发 `Secure` Cookie，浏览器不会回传；升级到 v0.3.1+，或临时在旧版 `config.json` 设置 `"cookieSecure": false`（或环境变量 `CASDON_COOKIE_SECURE=false`）并重启 |
 | 保存/删除提示“请输入操作密码”或“操作密码错误” | 输入 `operationPassword`（不是管理员登录密码）；忘记时修改配置/环境变量并重启服务 |
 | 保存时提示校验未通过 | 按弹窗错误列表修正（识别条件不能为空、路径必须绝对、正则至少一个捕获组、模板占位符、快捷操作至少有命令等） |
 | 保存后版本号没变 | 内容与当前生效版本完全一致，不会产生新版本（正常） |

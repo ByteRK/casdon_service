@@ -53,10 +53,10 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 | `--app-name` | `CASDON_NAME` | `appName` | 启动日志中的系统名 |
 | `--timezone` | `CASDON_TIMEZONE` | `timezone` | IANA 时区（如 `Asia/Shanghai`）；空值跟随系统；存储一律 UTC |
 | `--debug`（布尔） | `CASDON_DEBUG` | `debug` | 开启 Fastify 访问日志，默认关闭 |
-| `--cookie-secure`（布尔） | `CASDON_COOKIE_SECURE` | `cookieSecure` | 会话 Cookie 是否带 `Secure`，默认 `true` |
+| `--cookie-secure`（布尔） | `CASDON_COOKIE_SECURE` | `cookieSecure` | 是否允许 `Secure`，默认 `true`；仅当请求为 HTTPS（含反代 `X-Forwarded-Proto: https`）时生效，HTTP 下自动省略 |
 | — | — | `modules.profiles.privateKeyPath` | **必填**，机型规则签名私钥（PEM，RSA）路径；缺失/非法则启动失败 |
 
-`cookieSecure` 说明：经上级 HTTPS 域名访问时保持 `true`；如果直接通过内网 HTTP 打开后台（例如本地联调、没有反代的内部使用），必须设为 `false`，否则浏览器不会回传会话 Cookie，登录会看起来“无效”。测试环境使用 `false`。
+`cookieSecure` 说明：默认 `true`。服务端只在请求确认经 HTTPS（直接 TLS 或反代传入 `X-Forwarded-Proto: https`）时给会话 Cookie 加 `Secure`；直接 HTTP 访问会自动省略 `Secure`，因此不会出现“登录成功但后续请求 401、被跳回登录页”。设为 `false` 会始终不带 `Secure`（HTTPS 下不建议）。如果 HTTPS 由反向代理终止，请让代理传递 `X-Forwarded-Proto: https`，以确保 Cookie 带 `Secure`。
 
 `operationPassword` 说明：二级操作密码只用于机型规则的新增/编辑/删除；没有默认值、不能与 `adminPassword` 相同，缺失/占位符/与登录密码相同都会拒绝启动。它不用于登录，后台登录后修改机型时在弹窗内输入，不会被保存或记住。
 
@@ -108,7 +108,7 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 
 - 上级节点负责域名与 TLS；本服务只监听 HTTP。除管理员后台外，公开设备接口只有 `/api/device/casdon_link/profiles/v1/latest`（内容是签名包，可公开读取）。
 - 按当前约定不做 WAF/限流/IP 白名单等额外防护，服务面向内部人员使用；仍建议只把端口交给上级节点，不要额外开放数据库文件、密钥目录或运维接口。
-- 管理员密码是进入后台的唯一边界：务必使用强密码，不写入仓库；`cookieSecure` 在 HTTPS 下保持 `true`。
+- 管理员密码是进入后台的唯一边界：务必使用强密码，不写入仓库；`cookieSecure` 在 HTTPS 下保持 `true`，并确保反代传递 `X-Forwarded-Proto: https`。
 - 远程调用方对规则的信任来自签名与内置公钥，不来自传输层；不要在服务端增加跳过签名或未签名下发的开关。
 - 日志默认只记录错误与启动信息；调试模式才会输出访问日志，开启时注意不要在公共环境长期打开。
 
@@ -127,7 +127,7 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 
 | 现象 | 排查 |
 |---|---|
-| 本地 HTTP 登录后马上又要求登录 | `cookieSecure` 为 true 而未经 HTTPS；本地 HTTP 设为 false |
+| HTTP 登录后点“机型规则”又跳回登录页 | v0.3.0 及以前在 HTTP 下仍无条件下发 `Secure` Cookie，浏览器不会回传；升级到 v0.3.1+（按请求协议自动决定），或临时把旧版配置/环境变量改为 `cookieSecure: false` / `CASDON_COOKIE_SECURE=false` 并重启 |
 | 启动报“缺少 modules.profiles.privateKeyPath” | 配置里未填私钥路径，或路径相对配置文件目录不存在/不是 RSA 私钥 |
 | 保存/删除提示“请输入操作密码”或“操作密码错误” | 输入配置中的 `operationPassword`（不是管理员登录密码）；忘记密码需修改 `config.json`/环境变量后重启服务 |
 | 保存机型报“机型规则校验未通过” | 按表单上方的错误列表修正（缺识别条件、路径非绝对、正则无捕获组、缺少模板占位符、命令为空等） |
@@ -165,5 +165,5 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 - 构建矩阵：`windows-2025`（`windows-x64`，zip）、`ubuntu-latest`（`linux-x64`，tar.gz）、`macos-15-intel`（`macos-x64`，tar.gz）。macOS 固定使用 Intel runner 产出 x64 包，避免 arm64 runner 排队；Apple Silicon 通过 Rosetta 2 运行。
 - 每个平台执行：`yarn install --frozen-lockfile` → `yarn test` → `yarn package:standalone` → 校验 `release/CasdonService/DEPLOYMENT.md` 存在且 ≥ 1,000 字节 → 归档 → 上传 workflow artifact。资产名为 `CasdonService-<tag>-<artifact>.(zip|tar.gz)`。
 - `release` job 下载三个平台的 artifact，用 `gh release create` 或 `gh release upload --clobber` 创建/更新对应 tag 的 GitHub Release 并附带全部资产。
-- 标签约定：版本号唯一来源为 `package.json#version`（当前 `0.3.0`），发布时使用对应 tag（如 `v0.3.0`）。工作流本身不校验 tag 与版本号一致，发版前需人工核对；修改版本后需重新构建 Web，页脚版本号来自构建时注入的 `__APP_VERSION__`。
+- 标签约定：版本号唯一来源为 `package.json#version`（当前 `0.3.1`），发布时使用对应 tag（如 `v0.3.1`）。工作流本身不校验 tag 与版本号一致，发版前需人工核对；修改版本后需重新构建 Web，页脚版本号来自构建时注入的 `__APP_VERSION__`。
 - 工作流只在推送 tag 时执行，普通分支提交不会自动打包或发布；需要重跑时，从该 tag 对应的 Actions 运行记录中重跑。

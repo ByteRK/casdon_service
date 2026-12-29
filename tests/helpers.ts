@@ -16,7 +16,9 @@ export interface TestContext {
   close: () => Promise<void>
 }
 
-export async function createTestContext(options: { privateKeyPath?: string } = {}): Promise<TestContext> {
+export async function createTestContext(
+  options: { privateKeyPath?: string; cookieSecure?: boolean } = {},
+): Promise<TestContext> {
   const dir = mkdtempSync(join(tmpdir(), 'casdon-service-test-'))
   const keyDir = join(dir, 'keys')
   mkdirSync(keyDir, { recursive: true })
@@ -40,7 +42,7 @@ export async function createTestContext(options: { privateKeyPath?: string } = {
     databasePath: join(dir, 'data', 'test.db'),
     publicDir: join(dir, 'public'),
     configDir: dir,
-    cookieSecure: false,
+    cookieSecure: options.cookieSecure ?? false,
     debug: false,
     timeZone: 'UTC',
     modules: { profiles: { privateKeyPath: options.privateKeyPath ?? privateKeyPath } },

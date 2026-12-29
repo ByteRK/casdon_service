@@ -43,7 +43,7 @@
 
 ```powershell
 yarn typecheck
-yarn test            # 当前 7 文件 / 25 用例（认证、配置、迁移、校验、签名、profiles API、设计约束）
+yarn test            # 当前 7 文件 / 26 用例（认证、配置、迁移、校验、签名、profiles API、设计约束）
 yarn build           # typecheck + Vite 前端 + tsc 服务端 → dist/
 yarn package:standalone  # 当前系统独立包 → release/CasdonService/（先用临时副本冒烟；详见 .agents/git-release.md）
 ```

@@ -4,7 +4,7 @@
 
 - 优先级：CLI > `CASDON_*` 环境变量 > JSON 配置文件 > 默认值；默认读取运行目录（`runtimeDir`：源码为 cwd，SEA 为程序本体目录）下的 `config.json`，`--config <path>` 可指定；显式指定的文件不存在/JSON 非法会拒绝启动。模块内相对路径相对配置文件目录。
 - 必填：`adminPassword`（管理员登录密码）、独立的 `operationPassword`（二级操作密码，新增/编辑/删除机型时校验；与登录密码相同会拒绝启动）、`modules.profiles.privateKeyPath`（RSA 私钥，缺失/非法则启动失败）；任一缺失或为示例占位符都会拒绝启动。
-- 关键项：`host`（默认 0.0.0.0）、`port`（默认 8090，占用/保留时上探）、`dataDir`、`publicDir`（默认：源码 `runtimeDir/dist/public`；SEA `runtimeDir/public`）、`cookieSecure`（默认 true；内网 HTTP 直接访问后台时设 false）、`timezone`、`debug`。
+- 关键项：`host`（默认 0.0.0.0）、`port`（默认 8090，占用/保留时上探）、`dataDir`、`publicDir`（默认：源码 `runtimeDir/dist/public`；SEA `runtimeDir/public`）、`cookieSecure`（默认 true；仅 HTTPS 请求或反代 `X-Forwarded-Proto: https` 时给 Cookie 加 Secure，HTTP 下自动省略；设 false 强制关闭）、`timezone`、`debug`。
 - 环境变量：`CASDON_HOST/PORT/ADMIN_USER/ADMIN_PASSWORD/OPERATION_PASSWORD/DATA_DIR/PUBLIC_DIR/NAME/TIMEZONE/DEBUG/COOKIE_SECURE`；对应 CLI 为 `--operation-password`，文件键为 `operationPassword`。
 - 服务端持有签名私钥并自动签名；`keys/`、`*.pem`、`data/`、`config*.json` 已忽略。私钥文件权限仅运行账号可读，不要暴露给静态服务/Web 服务器，不要提交。公钥内置到 App。
 - 密钥轮换：先生成新密钥并发布内置新公钥的 App，再替换服务端私钥文件并重启（当前单公钥）。

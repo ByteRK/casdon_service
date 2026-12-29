@@ -46,6 +46,71 @@ describe('core: auth, health and fallbacks', () => {
     }
   })
 
+  it('sets Secure only on HTTPS logins so plain HTTP keeps a working session', async () => {
+    const ctx = await createTestContext({ cookieSecure: true })
+    try {
+      const loginPayload = JSON.stringify({ username: ctx.config.adminUser, password: ctx.config.adminPassword })
+      const httpLogin = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/admin/login',
+        headers: { 'content-type': 'application/json' },
+        payload: loginPayload,
+      })
+      expect(httpLogin.statusCode).toBe(200)
+      const httpSetCookie = String(httpLogin.headers['set-cookie'])
+      expect(httpSetCookie).toMatch(/HttpOnly/)
+      expect(httpSetCookie).toMatch(/SameSite=Strict/)
+      expect(httpSetCookie).not.toMatch(/;\s*Secure(?:;|$)/i)
+
+      const cookie = httpSetCookie.split(';')[0]!
+      const session = await ctx.app.inject({ method: 'GET', url: '/api/admin/session', headers: { cookie } })
+      expect(session.statusCode).toBe(200)
+      const profiles = await ctx.app.inject({
+        method: 'GET',
+        url: '/api/admin/casdon_link/profiles/v1/profiles',
+        headers: { cookie },
+      })
+      expect(profiles.statusCode).toBe(200)
+
+      const httpsLogin = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/admin/login',
+        headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https, http' },
+        payload: loginPayload,
+      })
+      expect(httpsLogin.statusCode).toBe(200)
+      expect(String(httpsLogin.headers['set-cookie'])).toMatch(/;\s*Secure(?:;|$)/i)
+
+      const httpForwardedLogin = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/admin/login',
+        headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'http' },
+        payload: loginPayload,
+      })
+      expect(httpForwardedLogin.statusCode).toBe(200)
+      expect(String(httpForwardedLogin.headers['set-cookie'])).not.toMatch(/;\s*Secure(?:;|$)/i)
+    } finally {
+      await ctx.close()
+    }
+
+    const disabledCtx = await createTestContext({ cookieSecure: false })
+    try {
+      const login = await disabledCtx.app.inject({
+        method: 'POST',
+        url: '/api/admin/login',
+        headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
+        payload: JSON.stringify({
+          username: disabledCtx.config.adminUser,
+          password: disabledCtx.config.adminPassword,
+        }),
+      })
+      expect(login.statusCode).toBe(200)
+      expect(String(login.headers['set-cookie'])).not.toMatch(/;\s*Secure(?:;|$)/i)
+    } finally {
+      await disabledCtx.close()
+    }
+  })
+
   it('returns a JSON 404 for unknown APIs and does not fall back unknown admin paths', async () => {
     const ctx = await createTestContext()
     try {
