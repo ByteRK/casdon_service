@@ -26,7 +26,7 @@ async function togglePasswordVisibility() {
 }
 
 function safeRedirect(): string {
-  return safeInternalPath(route.query.redirect) ?? readRememberedRedirect() ?? '/casdon_link/profiles'
+  return safeInternalPath(route.query.redirect) ?? readRememberedRedirect() ?? '/'
 }
 
 function clearFieldError(field: 'username' | 'password') {

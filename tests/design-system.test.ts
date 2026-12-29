@@ -49,6 +49,7 @@ describe('design system constraints', () => {
     const tokens = readFileSync('web/styles/tokens.css', 'utf8')
     expect(tokens).toContain('--canvas:')
     expect(tokens).toContain('--accent:')
+    expect(tokens).toContain('--home-line-sage:')
     expect(tokens).toContain('prefers-color-scheme: dark')
     expect(tokens).toContain('prefers-reduced-motion: reduce')
     const sheets = [
@@ -60,6 +61,7 @@ describe('design system constraints', () => {
       'pages-common.css',
       'pages-login.css',
       'pages-profiles.css',
+      'pages-home.css',
     ]
     for (const sheet of sheets) {
       expect(statSync(join('web/styles', sheet)).size, `${sheet} should exist and not be empty`).toBeGreaterThan(40)
@@ -68,6 +70,20 @@ describe('design system constraints', () => {
     for (const sheet of sheets) expect(indexCss).toContain(sheet)
     const profilesCss = readFileSync('web/styles/pages-profiles.css', 'utf8')
     expect(profilesCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    const homeCss = readFileSync('web/styles/pages-home.css', 'utf8')
+    expect(homeCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    const homeStageRule = /\.home-stage\s*\{([\s\S]*?)\}/.exec(homeCss)?.[1] ?? ''
+    expect(homeStageRule).toMatch(/position:\s*fixed/)
+    expect(homeStageRule).toMatch(/inset:\s*0/)
+    expect(homeStageRule).not.toMatch(/border-radius/)
+    const homeView = readFileSync('web/views/HomeView.vue', 'utf8')
+    expect(homeView).toContain('class="home-stage"')
+    expect(homeView).toContain('<canvas')
+    expect(homeView).not.toMatch(/<(?:input|button|select|textarea)\b/)
+    const homeScene = readFileSync('web/composables/useHomeScene.ts', 'utf8')
+    expect(homeScene).toContain('requestAnimationFrame')
+    expect(homeScene).toContain('prefers-reduced-motion: reduce')
+    expect(homeScene).not.toMatch(/#[0-9a-fA-F]{6}\b/)
   })
 
   it('isolates views from raw transport URLs and toast implementations', () => {

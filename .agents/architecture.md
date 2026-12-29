@@ -10,7 +10,7 @@
 
 ## 应用命名空间
 
-- casdon_link 管理页：`/casdon_link/<section>`（当前 `/casdon_link/profiles`，旧 `/profiles` 重定向）。
+- 后台首页 `/`（无框全屏动态视觉空白页）；casdon_link 管理页：`/casdon_link/<section>`（当前 `/casdon_link/profiles`，旧 `/profiles` 重定向）。
 - casdon_link 管理端接口：`/api/admin/casdon_link/<module>/v1/*`。
 - casdon_link 设备端接口：`/api/device/casdon_link/<module>/v1/*`（当前 `profiles/v1/latest`）。
 - 后续修复包管理等 casdon_link 模块沿用同一前缀；不要在其他路径下新建 App 专属接口/页面。
@@ -19,7 +19,7 @@
 
 - 核心：`server/config.ts`、`server/app.ts`、`server/main.ts`、`server/core/*`、`server/db/*`、`server/domain/time.ts`、`server/runtime/network.ts`。
 - profiles 模块：`server/modules/casdon_link/profiles/{migrations,validation,signature,repository,service,routes,index}.ts`；共享契约 `shared/profiles.ts`；casdon_link 应用模块总表 `server/modules/casdon_link/index.ts`。
-- 前端：`web/views/casdon_link/ProfilesView.vue`（机型列表/新增/编辑/删除）、`web/components/ProfileEditorDialog.vue`（交互式表单弹窗）、`web/components/AppDialog.vue`/`ConfirmDialog.vue`、`web/views/LoginView.vue`、`web/layouts/AppLayout.vue`、`web/api/{client,authApi,profilesApi}.ts`、`web/styles/pages-profiles.css`。
+- 前端：`web/views/HomeView.vue`（全屏动态视觉空白首页）与 `web/composables/useHomeScene.ts`（Canvas 几何线条/低饱和光圈场景）、`web/views/casdon_link/ProfilesView.vue`（机型列表/新增/编辑/删除）、`web/components/ProfileEditorDialog.vue`（交互式表单弹窗）、`web/components/AppDialog.vue`/`ConfirmDialog.vue`、`web/views/LoginView.vue`、`web/layouts/AppLayout.vue`、`web/api/{client,authApi,profilesApi}.ts`、`web/styles/pages-home.css`、`web/styles/pages-profiles.css`。
 - 工具：`tools/generate-keypair.mjs`、`tools/verify-bundle.mjs`（仅 Node 内置模块）。
 
 ## 硬边界

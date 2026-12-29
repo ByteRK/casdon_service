@@ -4,7 +4,7 @@ export interface NavigationItem {
   path: string
   label: string
   icon: AppIconName
-  permission: string
+  permission?: string
 }
 
 export interface NavigationSection {
@@ -13,6 +13,10 @@ export interface NavigationSection {
 }
 
 export const NAVIGATION: NavigationSection[] = [
+  {
+    label: '总览',
+    items: [{ path: '/', label: '首页', icon: 'overview' }],
+  },
   {
     label: 'casdon_link',
     items: [{ path: '/casdon_link/profiles', label: '机型规则', icon: 'box', permission: 'profiles.read' }],

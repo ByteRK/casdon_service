@@ -1,6 +1,6 @@
 # Casdon 服务台部署指引
 
-本指引面向把 `casdon_service` 部署到本地服务器并交给上级节点（域名/SSL/端口映射）的管理员。当前内置功能为 casdon_link 的机型规则管理（后台路径 `/casdon_link/profiles`）。
+本指引面向把 `casdon_service` 部署到本地服务器并交给上级节点（域名/SSL/端口映射）的管理员。当前内置后台首页 `/`（动态视觉空白页）与 casdon_link 的机型规则管理（后台路径 `/casdon_link/profiles`）。
 
 ## 1. 运行要求
 

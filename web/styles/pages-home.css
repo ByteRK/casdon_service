@@ -1,0 +1,35 @@
+/* Homepage: an edge-to-edge ambient layer of hairlines and small halo rings. */
+
+.home-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.home-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse 42% 55% at 16% 22%,
+      color-mix(in srgb, var(--home-halo-sage) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 38% 46% at 86% 78%,
+      color-mix(in srgb, var(--home-halo-sand) 16%, transparent),
+      transparent 72%
+    );
+  pointer-events: none;
+}
+
+.home-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}

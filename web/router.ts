@@ -21,7 +21,11 @@ export const router = createRouter({
       path: '/',
       component: AppLayout,
       children: [
-        { path: '', redirect: '/casdon_link/profiles' },
+        {
+          path: '',
+          component: () => import('./views/HomeView.vue'),
+          meta: { title: '首页' },
+        },
         { path: 'profiles', redirect: '/casdon_link/profiles' },
         {
           path: 'casdon_link/profiles',
@@ -43,7 +47,7 @@ router.beforeEach(async (to) => {
     if (to.path === '/login') {
       try {
         await session.ensure()
-        if (session.state.loaded) return { path: '/casdon_link/profiles' }
+        if (session.state.loaded) return { path: '/' }
       } catch {
         // Not logged in: keep the login screen.
       }
@@ -54,7 +58,7 @@ router.beforeEach(async (to) => {
   try {
     await session.ensure()
     if (to.meta.permission && !session.can(to.meta.permission)) {
-      return { path: '/casdon_link/profiles', query: { denied: '1' } }
+      return { path: '/', query: { denied: '1' } }
     }
     return true
   } catch {

@@ -6,6 +6,7 @@
 
 - **产品**：内部使用的模块化服务后台（`casdon_service`）。单进程、单端口、单管理员；管理后台 SPA、`/api/admin/*`、设备接口与 `/healthz` 共用端口。
 - **当前模块**：`profiles`（机型规则），面向 casdon_link App。管理后台在 `/casdon_link/profiles`；管理端接口 `/api/admin/casdon_link/profiles/v1/*`；设备端 `GET /api/device/casdon_link/profiles/v1/latest`。
+- **后台首页**：`/` 为登录后的默认入口，当前是不含可见文案与控件的无框全屏动态视觉空白页；后续控件在 `web/views/HomeView.vue` 中扩展。
 - **交互方式**：机型规则以“机型列表 + 编辑弹窗表单”维护（新增/编辑/删除），保存即生效；服务端自动校验、递增版本并使用配置的签名私钥签名，无草稿/发布/上传流程。新增/编辑/删除还需输入独立的二级操作密码（`operationPassword`），与管理员登录密码不同。
 - **技术栈**：Node.js ≥ 22.5（内置 `node:sqlite`）+ TypeScript + Fastify 5；Vue 3 + Element Plus 2 + Vite；Yarn 1.22（`packageManager` 已锁定，不要用 npm/pnpm）。管理与前端设计规范沿用 MacToAuthCode（Porcelain & Pine、Tokens 集中、本地 FontAwesome 子集、视图不直接 fetch）。
 - **定位**：独立新仓库，不修改、不依赖 MacToAuthCode；与 casdon_link 只通过签名规则包契约联动。
@@ -30,7 +31,7 @@
 | 第一次接手 / 理解框架与模块加载 | [docs/architecture.md](docs/architecture.md) | `.agents/architecture.md`、`server/app.ts`、`server/core/module.ts` |
 | 改机型规则校验、签名、CRUD、设备拉取 | [docs/api.md](docs/api.md)（签名包格式）、`.agents/backend-data.md` | `server/modules/casdon_link/profiles/*`、`tests/profiles-*.test.ts` |
 | 改数据库/迁移 | `.agents/backend-data.md` | `server/db/migrations.ts`、`server/modules/casdon_link/profiles/migrations.ts`、`tests/migrations.test.ts` |
-| 改前端页面/样式/交互 | `.agents/frontend.md` | `web/views/casdon_link/ProfilesView.vue`、`web/components/ProfileEditorDialog.vue`、`web/styles/pages-profiles.css`、`tests/design-system.test.ts` |
+| 改前端页面/样式/交互 | `.agents/frontend.md` | `web/views/HomeView.vue`、`web/composables/useHomeScene.ts`、`web/views/casdon_link/ProfilesView.vue`、`web/components/ProfileEditorDialog.vue`、`web/styles/pages-home.css`、`web/styles/pages-profiles.css`、`tests/design-system.test.ts` |
 | 改配置/端口/时区/部署/密钥流程 | `.agents/configuration.md` | `server/config.ts`、`config.example.json`、`docs/operations.md`、`deploy/DEPLOYMENT.md` |
 | 新增一个模块（例如修复包管理） | [docs/development.md](docs/development.md)「新增模块」 | `server/core/module.ts`、`server/modules/casdon_link/profiles/index.ts`、`server/modules/casdon_link/index.ts`、`server/modules/index.ts` |
 | 写/跑测试、排查失败 | `.agents/development.md` | `tests/`、`docs/development.md` |
@@ -66,6 +67,7 @@ server/
   modules/casdon_link/profiles/  机型规则模块（校验/签名/仓储/服务/路由/迁移）
 shared/profiles.ts     前后端共享的规则与签名包契约
 web/                   管理后台（Vue 3 + Element Plus）；样式集中在 web/styles/
+web/views/HomeView.vue 后台动态视觉空白首页（`/`）
 web/views/casdon_link/ casdon_link 应用栏目（机型规则页）
 web/components/        公共组件 + ProfileEditorDialog（机型表单弹窗）
 tools/                 离线密钥生成、签名包验签脚本

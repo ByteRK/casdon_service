@@ -43,7 +43,7 @@ interface CasdonModule {
 - 模块之间不直接互相 import；跨模块能力通过公共契约传递。
 - 模块配置在 `config.modules.<id>`，由模块自己校验；路径类配置相对配置文件目录解析。
 - 应用命名空间与版本前缀：`/api/admin/casdon_link/<module>/v1`、`/api/device/casdon_link/<module>/v1`；同一模块的不兼容接口用 `v2`，不修改旧版本语义。
-- 管理页路由：`/casdon_link/<section>`（当前 `/casdon_link/profiles`；旧 `/profiles` 重定向保留）。
+- 管理页路由：`/` 为后台首页（无框全屏动态视觉空白页，登录后默认入口）；业务页面在 `/casdon_link/<section>`（当前 `/casdon_link/profiles`；旧 `/profiles` 重定向保留）。
 - 迁移版本按模块独立计数（`module_migrations` 主键 `(module, version)`），不是全局版本链。
 
 ### 已安装模块
@@ -86,7 +86,7 @@ App：  GET /api/device/casdon_link/profiles/v1/latest → 校验签名/版本/�
 | `server/modules/casdon_link/index.ts` | casdon_link 应用的模块清单（后续修复包管理等模块在此登记） |
 | `server/modules/casdon_link/profiles/` | 校验 `validation.ts`、签名 `signature.ts`、仓储 `repository.ts`、业务 `service.ts`、路由 `routes.ts`、迁移 `migrations.ts`、装配 `index.ts` |
 | `shared/profiles.ts` | 机型规则类型、列表状态、签名包契约与序列化函数 |
-| `web/` | Vue 3 管理后台：登录页、布局、`views/casdon_link/ProfilesView.vue`、`components/ProfileEditorDialog.vue`；视图经 `web/api/*` 适配器访问后端；样式集中在 `web/styles/` |
+| `web/` | Vue 3 管理后台：登录页、布局、全屏动态视觉首页 `views/HomeView.vue` + `composables/useHomeScene.ts`（Canvas 几何线条/低饱和光圈）、`views/casdon_link/ProfilesView.vue`、`components/ProfileEditorDialog.vue`；视图经 `web/api/*` 适配器访问后端；样式集中在 `web/styles/`（首页为 `pages-home.css`） |
 | `tools/` | 密钥生成 `generate-keypair.mjs`、签名包离线验签 `verify-bundle.mjs`（仅 Node 内置模块） |
 | `tests/` | Vitest 单元/接口/迁移/签名/设计约束测试 |
 | `deploy/` | 服务模板与最终用户部署指引 `DEPLOYMENT.md` |

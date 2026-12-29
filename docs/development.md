@@ -54,9 +54,9 @@ yarn test
 1. 生成测试密钥：`node tools/generate-keypair.mjs --out-dir .tmp/smoke/keys`。
 2. 准备 `.tmp/smoke/config.json`（`cookieSecure: false`、`adminPassword` 与独立的 `operationPassword`、`privateKeyPath: ./keys/profiles-private.pem`、`dataDir: ./data`、`publicDir` 指向 `dist/public` 的绝对路径）。
 3. `yarn build` 后启动：`node --experimental-sqlite dist/server/main.js --config .tmp/smoke/config.json`。
-4. 登录后台，进入 `casdon_link` → “机型规则”，通过“新增机型/编辑”表单维护规则，输入二级操作密码并点击“保存并生效”。
+4. 登录后台，默认进入动态首页 `/`；从导航进入 `casdon_link` → “机型规则”，通过“新增机型/编辑”表单维护规则，输入二级操作密码并点击“保存并生效”。
 5. 不带 Cookie 请求 `GET /api/device/casdon_link/profiles/v1/latest`，检查 `ETag`、304、并用 `tools/verify-bundle.mjs` 验签（把响应保存为文件）。
-6. 也可用浏览器自动化（参考开发时的 `.tmp/smoke`，不入库）验证列表渲染、编辑弹窗、保存后版本递增、删除确认与刷新深链 `/casdon_link/profiles`。
+6. 也可用浏览器自动化（参考开发时的 `.tmp/smoke`，不入库）验证登录默认首页、首页深浅色/移动端、普通与 reduced-motion 下 Canvas 是否持续运动、列表渲染、编辑弹窗、保存后版本递增、删除确认与刷新深链 `/casdon_link/profiles`。
 
 ## 6. 代码约定
 

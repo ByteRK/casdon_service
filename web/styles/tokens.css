@@ -176,6 +176,14 @@
   --z-dialog: 100;
   --z-toast: 4000;
 
+  /* Homepage scene — low-saturation hairlines and small halo rings */
+  --home-line-sage: #81988f;
+  --home-line-mist: #8c9da2;
+  --home-line-sand: #aca28d;
+  --home-halo-sage: #a3b8b0;
+  --home-halo-mist: #aabcc0;
+  --home-halo-sand: #c2b8a4;
+
   /* Motion */
   --ease-out: cubic-bezier(0.22, 0.8, 0.28, 1);
   --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
@@ -278,6 +286,12 @@
     --input-placeholder: #96a29c;
     --code-bg: #111a16;
     --code-ink: #b9d8cd;
+    --home-line-sage: #7e988e;
+    --home-line-mist: #899ca1;
+    --home-line-sand: #a69c87;
+    --home-halo-sage: #8ca69c;
+    --home-halo-mist: #90a5a9;
+    --home-halo-sand: #afa48e;
   }
 }
 
