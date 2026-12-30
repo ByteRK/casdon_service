@@ -19,7 +19,7 @@ yarn test
 
 ## 2. 测试
 
-当前基线（`yarn test`）：**9 个测试文件 / 58 个用例**：
+当前基线（`yarn test`）：**11 个测试文件 / 69 个用例**：
 
 | 文件 | 覆盖 |
 |---|---|
@@ -31,6 +31,8 @@ yarn test
 | `tests/profiles-api.test.ts` | 机型列表/新增/编辑/删除保存即签名生效、版本递增/内容不变不递增、重复/非法/越权、二级操作密码缺失/错误/误用登录密码拒绝且不改版本、设备拉取/304、签名验证、错误密钥启动失败 |
 | `tests/auth-data-api.test.ts` | auth-data 数据源/令牌仅返回一次、启停/轮换、归档上传与去重、快照清单/摘要/幂等/冲突/缺失归档 422、坏包/路径安全/限额、完整离线包下载与资产缺失错误、大文件流式上传、设置接口与 `snapshotServiceUrl` 校验（17 项） |
 | `tests/auth-data-design.test.ts` | 授权码导航/路由、API 适配器、页头“打开快照服务”按钮/安全跳转、无输入框与 localStorage、供应商分组 helpers/模板、数据源/快照页面结构与一次性令牌、样式与传输/弹窗约束（15 项） |
+| `tests/device-remarks-api.test.ts` | 设备备注管理端 401/CRUD/校验/排序/搜索/分页、PID 重复 409、拉取端 Bearer 鉴权与 503、全量版本算法、删除同步、空列表版本、拉取令牌配置解析与非法配置启动失败（5 项） |
+| `tests/device-remarks-design.test.ts` | 授权码“设备备注”导航/路由、API 适配器、页面搜索/分页/弹窗/删除确认结构、表单校验与适配器调用、分页纯函数、样式 tokens 与响应式约束（6 项） |
 | `tests/design-system.test.ts` | 本地 FA 图标、样式集中、视图不直接访问 API、可访问性/表单对齐约束、页面文案简洁守卫（5 项） |
 
 断言是行为与安全边界，不要为了让测试通过而弱化断言。
@@ -38,11 +40,11 @@ yarn test
 ## 3. 新增模块
 
 1. 新建 `server/modules/<app>/<id>/`（casdon_link 放 `casdon_link/<id>/`，授权码放 `auth_code/<id>/`），导出 `CasdonModule`（`migrations` 可选、`register(app, ctx)` 必需）。
-2. 路由使用应用命名空间前缀：管理端 `/api/admin/<app>/<module>/v1/*`（自动受会话鉴权），设备端 `/api/device/<app>/<module>/v1/*`（模块自行声明鉴权；profiles 为公开读取+签名，auth-data 上报端为 Bearer 数据源令牌+原始 gzip 流）。
+2. 路由使用应用命名空间前缀：管理端 `/api/admin/<app>/<module>/v1/*`（自动受会话鉴权），设备端 `/api/device/<app>/<module>/v1/*`（模块自行声明鉴权；profiles 为公开读取+签名，auth-data 上报端为 Bearer 数据源令牌+原始 gzip 流，device-remarks 拉取端为 Bearer 配置令牌+只读 JSON）。
 3. 迁移版本从 1 开始、模块内独立递增；不要复用/修改别的模块的版本或表。
 4. 配置放 `config.modules.<id>`，在模块 `register` 里校验并解析相对路径（相对 `ctx.config.configDir`）。
 5. 在对应应用清单（casdon_link 为 `server/modules/casdon_link/index.ts`）登记，由 `server/modules/index.ts` 汇总；如需页面，新增 `web/views/casdon_link/*`（或对应栏目目录）、`web/api/*Api.ts`、`web/router.ts`（路由 `/casdon_link/<section>`）与 `web/navigation.ts` 项、`web/styles/pages-*.css`。后续修复包管理等栏目沿用 `/casdon_link/` 前缀。
-6. 更新 `docs/architecture.md` 模块表、`docs/api.md`、`AGENTS.md` 模块清单与本文件测试说明。auth-data 是现有授权码应用的示例：模块 id `auth-data`、独立迁移/路由、文件资产存 `<dataDir>/auth-data/`、管理页 `/auth_code/auth_data`。
+6. 更新 `docs/architecture.md` 模块表、`docs/api.md`、`AGENTS.md` 模块清单与本文件测试说明。auth-data 是现有授权码应用的示例：模块 id `auth-data`、独立迁移/路由、文件资产存 `<dataDir>/auth-data/`、管理页 `/auth_code/auth_data`；device-remarks 是纯 SQLite 列表模块示例：模块 id `device-remarks`、独立迁移/路由、管理端 CRUD + 设备端 Bearer 只读拉取、管理页 `/auth_code/device_remarks`，其数据表与界面见 [.agents/backend-data.md](../.agents/backend-data.md) 与 [.agents/frontend.md](../.agents/frontend.md)。
 
 模块间不直接 import；公共能力放 `server/core/` 或 `shared/`。
 
@@ -61,6 +63,12 @@ yarn test
 4. 登录后台，默认进入动态首页 `/`；从导航进入 `casdon_link` → “机型规则”，通过“新增机型/编辑”表单维护规则，输入二级操作密码并点击“保存并生效”。
 5. 不带 Cookie 请求 `GET /api/device/casdon_link/profiles/v1/latest`，检查 `ETag`、304、并用 `tools/verify-bundle.mjs` 验签（把响应保存为文件）。
 6. 也可用浏览器自动化（参考开发时的 `.tmp/smoke`，不入库）验证登录默认首页、首页深浅色/移动端、普通与 reduced-motion 下 Canvas 是否持续运动、列表渲染、编辑弹窗、保存后版本递增、删除确认与刷新深链 `/casdon_link/profiles`。
+
+设备备注补充冒烟（可用 `.tmp/` 下隔离脚本，不入库）：
+
+1. 在配置中加入 `modules["device-remarks"].pullToken`（24–256 字符、无空白）；启动后不带 Bearer 请求拉取端应为 401，未配置令牌时为 503。
+2. 在后台“授权码 → 设备备注”维护若干 PID/备注，验证搜索、分页、新增、编辑、删除与移动端卡片布局；用 `Authorization: Bearer <pullToken>` 请求 `/api/device/auth_code/device_remarks/v1/remarks`，核对 `items` 排序、`version` 与删除后的变化。
+3. 与 MacToAuthCode 联调时，在 Mac 配置 `deviceRemarksPull` 指向本服务；确认 PID 清单页的云端状态条、云端只读标识及本地兜底行为（详见 MacToAuthCode 仓库文档）。
 
 ## 6. 代码约定
 

@@ -10,6 +10,7 @@
 - profiles 迁移 v1：`profile_drafts`（单行 id=1：config_version、document_json、updated_at、updated_by）与 `profile_releases`（config_version 唯一、envelope_json、payload_json、payload_sha256、key_id、note、profile_count、created_at、created_by）。新变化追加 v2+。
 - `profile_drafts` 在新流程中只是**内部工作副本**：保存下一版本号与当前规则内容（`config_version` = 已发布 max+1），不对外暴露；`profile_releases` 保存每次保存生效的不可变签名包。
 - auth-data 迁移 v1：`auth_data_sources`（供应商/数据源名、启用状态、令牌哈希与前缀、时间）、`auth_data_archives`（数据源、归档文件名、sha256、字节、行数；`(source_id,sha256)` 唯一）、`auth_data_snapshots`（数据源、snapshot_id、主库 sha256/大小、生成/接收时间、应用/schema 版本、上报周期、manifest/archiveSet/summary JSON；`(source_id,snapshot_id)` 唯一）。快照主库与归档文件存 `<dataDir>/auth-data/`，不入主库。
+- device-remarks 迁移 v1：`device_remarks`（`id` 自增、`pid` 精确唯一、`remark` 非空、`created_at`/`updated_at` UTC ISO 8601），索引 `(pid COLLATE NOCASE, pid)`。备注是**全局**列表，不关联供应商/数据源，也不引用 MacToAuthCode 数据库。
 
 ## profiles 不变量（保存即生效）
 
@@ -41,6 +42,14 @@
 - `GET /api/admin/auth_code/auth_data/v1/settings` 返回 `{snapshotServiceUrl}`（仅管理端会话可访问）；值来自 `modules["auth-data"].snapshotServiceUrl`，未配置/空串返回 `null`。非空时必须是绝对 http/https 地址，不允许空白、用户名/密码、query 或 hash，只保留协议、主机与路径；配置非法时启动失败。页面不保存地址到浏览器，也不直接调用该服务。
 - 归档独立、按内容变化上传；快照清单固定引用归档版本。测试覆盖见 `tests/auth-data-api.test.ts`（17 项）；数据源与令牌、幂等、缺失归档 422、完整包下载、限额、旧快照摘要等都必须保持。
 
+## device-remarks 模块
+
+- 模块 id `device-remarks`，目录 `server/modules/auth_code/device_remarks/`；管理端 `/api/admin/auth_code/device_remarks/v1/*`（全局 `/api/admin/*` 会话 hook 保护），设备端 `GET /api/device/auth_code/device_remarks/v1/remarks`（配置令牌 Bearer）。共享契约 `shared/device-remarks.ts`。
+- 管理端：`GET /remarks?search=&page=&pageSize=`（默认 1/20、最大 100，按 `pid COLLATE NOCASE ASC, pid ASC, id ASC` 排序，`search` 对 PID/备注 LIKE 并转义 `% _ \`）、`POST /remarks`、`PUT /remarks/:id`、`DELETE /remarks/:id`。PID 去空白、非空、≤100、区分大小写精确唯一（重复 409）；备注去空白、非空、≤200（空备注通过删除表达）；无变化 PUT 不刷新 `updated_at`。错误 400/404/409，成功信封同通用约定。
+- 拉取端：`modules["device-remarks"].pullToken` 未配置/空白时返回 503（管理端仍可用）；非空必须是 24–256 字符且不含空白，否则启动失败。缺失/格式错误/不匹配的 Bearer 令牌返回 401；只用常量时间比较 SHA-256 摘要，令牌不写日志/响应/数据库。响应 `Cache-Control: no-store`，`data = {version, items:[{pid,remark,updatedAt}]}`；`version` 为 `JSON.stringify(items.map(({pid,remark}) => [pid,remark]))` 的 UTF-8 SHA-256 hex，只随内容变化。每次返回全量；删除后下一次拉取不再包含该 PID。
+- 拉取是只读、无分页、无 ETag/增量；MacToAuthCode 每次全量替换自己的云端表。管理页不展示/配置令牌，令牌只在 Casdon `config.json` 与 Mac 配置中。
+- 测试覆盖见 `tests/device-remarks-api.test.ts`（5 项：管理端 401/CRUD/校验/排序/搜索/分页、PID 重复 409、拉取 Bearer/503、版本算法/删除/空列表、令牌配置解析与非法配置启动失败）和 `tests/device-remarks-design.test.ts`（6 项：导航/路由、适配器、页面/弹窗/分页、样式约束）。`pullToken` 非法启动失败、401/503、PID 精确唯一、版本只随内容变化等边界不能放宽。
+
 ## 测试
 
-`yarn test`：9 文件 / 58 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`、`tests/auth.test.ts`；改 auth-data → `tests/auth-data-api.test.ts` 与 `tests/auth-data-design.test.ts`。测试只使用临时目录、合成数据库与示例规则，不使用/不写入真实 `data/`。
+`yarn test`：11 文件 / 69 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`、`tests/auth.test.ts`；改 auth-data → `tests/auth-data-api.test.ts` 与 `tests/auth-data-design.test.ts`；改 device-remarks → `tests/device-remarks-api.test.ts` 与 `tests/device-remarks-design.test.ts`。测试只使用临时目录、合成数据库与示例规则，不使用/不写入真实 `data/`。

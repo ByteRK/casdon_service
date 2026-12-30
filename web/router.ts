@@ -38,6 +38,11 @@ export const router = createRouter({
           meta: { title: '数据管理', permission: 'auth_data.read' },
         },
         {
+          path: 'auth_code/device_remarks',
+          component: () => import('./views/auth_code/DeviceRemarksView.vue'),
+          meta: { title: '设备备注', permission: 'device_remarks.read' },
+        },
+        {
           path: ':pathMatch(.*)*',
           component: () => import('./views/NotFoundView.vue'),
           meta: { title: '页面不存在' },

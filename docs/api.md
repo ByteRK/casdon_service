@@ -1,6 +1,6 @@
 # 接口与签名包
 
-> 当前版本 `0.4.0`，包含 `profiles` v1（casdon_link 命名空间）与 `auth-data` v1（auth_code 命名空间）。
+> 当前版本 `0.5.0`，包含 `profiles` v1（casdon_link 命名空间）、`auth-data` v1 与 `device-remarks` v1（auth_code 命名空间）。
 
 ## 1. 通用约定
 
@@ -171,7 +171,7 @@ node tools/verify-bundle.mjs --public-key <公钥> --bundle bundle.json
   "snapshotId": "UUID",
   "generatedAt": "2026-12-30T05:35:00.000Z",
   "appVersion": "2.3.0",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "uploadIntervalMinutes": 300,
   "mainDatabase": { "fileName": "main.db", "bytes": 123, "sha256": "64位小写hex" },
   "archiveSet": [
@@ -181,4 +181,48 @@ node tools/verify-bundle.mjs --public-key <公钥> --bundle bundle.json
 ```
 
 - 主库和归档均由 MacToAuthCode 用 `VACUUM INTO` 生成一致快照；归档单独按内容变化上传，未变化不重复传。快照清单固定引用当时的归档版本；完整下载包动态带上这些归档，Casdon 不把归档重复复制到每份快照。
+- MacToAuthCode 当前主库 schema 为 v4（新增云端产品备注表与有效备注视图，用于云端备注优先）；Casdon 只校验 `schema_version` 为正整数且与清单一致，不限制上限。
 - 上传大小默认限额：压缩请求体 512 MiB、解压总量 1 GiB，可通过 `config.json` 的可选 `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes` 调优。超限返回 413；错误信封同通用约定。`modules["auth-data"].snapshotServiceUrl` 仅控制页面右上角快照服务入口，不参与上报鉴权。
+
+## 6. 设备备注接口（device-remarks）
+
+设备备注是**全局**的 PID → 产品备注列表（不按供应商或数据源区分），由 Casdon 管理端维护，MacToAuthCode 定时全量拉取并作为“云端备注”优先使用。管理页 `/auth_code/device_remarks`；管理端前缀 `/api/admin/auth_code/device_remarks/v1`（管理员 Cookie）；拉取端前缀 `/api/device/auth_code/device_remarks/v1`（Bearer 配置令牌，不使用管理员会话）。
+
+设备备注对象包含：`id,pid,remark,createdAt,updatedAt`；时间字段为 UTC ISO 8601。`pid` 去首尾空白后非空、不超过 100 个字符，区分大小写且精确唯一；`remark` 去首尾空白后非空、不超过 200 个字符（清空备注请删除该条）。无实际变化的更新不改变 `updatedAt`。
+
+### 6.1 管理端接口
+
+| 方法 | 路径 | 请求 | 说明 |
+|---|---|---|---|
+| GET | `/remarks?search=&page=&pageSize=` | — | 分页（默认 1/20，最大 100），按 `pid` 忽略大小写排序；`search` 匹配 PID 或备注（LIKE，转义通配符）；返回 `{items,total,page,pageSize}` |
+| POST | `/remarks` | `{pid,remark}` | 新增；PID 重复 409；返回 `{remark}` |
+| PUT | `/remarks/:id` | `{pid?,remark?}` | 至少提供一个字段；编号非法 400、不存在 404、PID 重复 409；返回 `{remark}` |
+| DELETE | `/remarks/:id` | — | 删除；不存在 404；返回 `{id}` |
+
+### 6.2 设备端全量拉取
+
+配置文件可选 `modules["device-remarks"].pullToken`：
+
+- 未配置、`null` 或空白字符串时禁用拉取端（管理端仍可使用）；设备端返回 503 `{success:false,message:"设备备注拉取未启用"}`。
+- 非空时必须是字符串，去首尾空白后长度 24–256，且不能包含空白字符；否则服务启动失败。令牌只从 JSON 配置文件读取，无 CLI/环境变量覆盖，也不通过管理接口返回或写入数据库。
+- 请求 `GET /api/device/auth_code/device_remarks/v1/remarks`，请求头 `Authorization: Bearer <pullToken>`。缺失、格式错误或不匹配返回 401 `{success:false,message:"拉取令牌缺失或无效"}`；服务端用常量时间比较令牌摘要。
+
+成功响应（`Cache-Control: no-store`）：
+
+```json
+{
+  "success": true,
+  "data": {
+    "version": "64位小写sha256hex",
+    "items": [
+      { "pid": "P1001", "remark": "智能网关产品", "updatedAt": "2026-12-30T10:00:00.000Z" }
+    ]
+  }
+}
+```
+
+- `items` 按 `pid` 忽略大小写升序（大小写相同再按精确 PID、数据库 ID）排列，每次返回全量列表。
+- `version` 只由内容决定：对 `items.map(({pid, remark}) => [pid, remark])` 做 `JSON.stringify` 后取 UTF-8 SHA-256 十六进制。任何 PID/备注的增删改都会改变 `version`；`updatedAt` 不参与版本。
+- 删除一条设备备注后，下一次拉取不再包含该 PID；MacToAuthCode 据此撤销云端覆盖并回退到本地备注或空。
+- MacToAuthCode 当前客户端限制单次拉取响应不超过 2 MiB、最多 5000 条备注；超过时其本次拉取失败并保留上一次云端数据，管理列表应保持在这些限制内。
+- MacToAuthCode 的拉取配置、定时器、云端优先合并规则与状态接口见 MacToAuthCode 仓库的接口/运维文档；跨仓库约定是：`deviceRemarksPull.url` 指向本节的设备端前缀（去掉尾部 `/`，路径以 `/api/device/auth_code/device_remarks/v1` 结尾），`token` 与本节 `pullToken` 相同，`intervalMinutes` 默认 30。

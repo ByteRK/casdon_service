@@ -23,6 +23,9 @@ export const NAVIGATION: NavigationSection[] = [
   },
   {
     label: '授权码',
-    items: [{ path: '/auth_code/auth_data', label: '数据管理', icon: 'database', permission: 'auth_data.read' }],
+    items: [
+      { path: '/auth_code/auth_data', label: '数据管理', icon: 'database', permission: 'auth_data.read' },
+      { path: '/auth_code/device_remarks', label: '设备备注', icon: 'pids', permission: 'device_remarks.read' },
+    ],
   },
 ]

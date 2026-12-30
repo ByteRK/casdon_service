@@ -18,6 +18,9 @@
       "snapshotServiceUrl": "",
       "maxUploadBytes": 536870912,
       "maxExtractedBytes": 1073741824
+    },
+    "device-remarks": {
+      "pullToken": ""
     }
   }
 }

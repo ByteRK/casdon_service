@@ -61,6 +61,8 @@ describe('design system constraints', () => {
       'pages-common.css',
       'pages-login.css',
       'pages-profiles.css',
+      'pages-auth-data.css',
+      'pages-device-remarks.css',
       'pages-home.css',
     ]
     for (const sheet of sheets) {

@@ -57,6 +57,7 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 | — | — | `modules.profiles.privateKeyPath` | **必填**，机型规则签名私钥（PEM，RSA）路径；缺失/非法则启动失败 |
 | — | — | `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes` | 可选正整数；数据上报压缩请求体/解压总量上限，默认 512 MiB / 1 GiB |
 | — | — | `modules["auth-data"].snapshotServiceUrl` | 可选；数据管理页右上角“打开快照服务”的链接（如 `http://127.0.0.1:8080`）。空串/未配置隐藏按钮；非空须为绝对 http/https 地址，不能含空白、用户名/密码、query 或 hash；修改后重启生效 |
+| — | — | `modules["device-remarks"].pullToken` | 可选；设备备注拉取令牌。空串/未配置时禁用设备端拉取（管理页仍可用，拉取返回 503）；非空须为 24–256 个字符且不含空白，否则启动失败。与 MacToAuthCode 的 `deviceRemarksPull.token` 保持一致；修改后重启生效 |
 
 `cookieSecure` 说明：默认 `true`。服务端只在请求确认经 HTTPS（直接 TLS 或反代传入 `X-Forwarded-Proto: https`）时给会话 Cookie 加 `Secure`；直接 HTTP 访问会自动省略 `Secure`，因此不会出现“登录成功但后续请求 401、被跳回登录页”。设为 `false` 会始终不带 `Secure`（HTTPS 下不建议）。如果 HTTPS 由反向代理终止，请让代理传递 `X-Forwarded-Proto: https`，以确保 Cookie 带 `Secure`。
 
@@ -74,7 +75,7 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 - 文件：`<dataDir>/casdon-service.db` 及 `-wal`/`-shm`（WAL 是数据库的一部分，不能只复制主文件而漏 WAL）。
 - 授权码数据：`<dataDir>/auth-data/snapshots/<数据源ID>/<snapshotId>.db`（主库快照）、`<dataDir>/auth-data/archives/<数据源ID>/<sha256>.db`（月度归档资产）、`<dataDir>/auth-data/tmp/`（上传临时目录，启动时清理）。这些文件包含授权码、设备绑定与操作日志，按敏感数据保护，不能放入静态目录；备份或迁移 `data/` 时必须整体包含 `auth-data/`。
 - `<dataDir>/backups/`：每次有待应用迁移时自动生成 `pre-migration-<UTC时间戳>.db`（SQLite `VACUUM INTO` 一致性备份）；迁移失败会回滚对应事务并保留备份。
-- 数据内容：`profile_drafts`（内部工作副本：下一版本号与当前规则内容，不对外暴露）、`profile_releases`（每次保存生效的不可变签名包与载荷）、`auth_data_sources`（数据源与令牌哈希/前缀）、`auth_data_snapshots`（快照元数据/摘要/归档清单）、`auth_data_archives`（归档资产元数据）、`module_migrations`（迁移台账）。
+- 数据内容：`profile_drafts`（内部工作副本：下一版本号与当前规则内容，不对外暴露）、`profile_releases`（每次保存生效的不可变签名包与载荷）、`auth_data_sources`（数据源与令牌哈希/前缀）、`auth_data_snapshots`（快照元数据/摘要/归档清单）、`auth_data_archives`（归档资产元数据）、`device_remarks`（全局 PID→产品备注与创建/更新时间）、`module_migrations`（迁移台账）。`pullToken` 只在配置文件中，不写入数据库。
 - 备份建议：发布/升级前或定期备份整个 `data/`（停服后复制最稳妥）；签名私钥另行受控备份，**不要**与可公开访问的内容放在一起。
 - 恢复：先停服；用备份整体替换 `<dataDir>/casdon-service.db`（包含 `-wal`/`-shm` 一并处理，或先删除旧的 WAL/SHM）；启动后检查迁移台账；数据不要手工删除/改写。
 - 规则版本本身在数据库里，迁移不会清空；新增模块/迁移必须只追加版本。
@@ -112,6 +113,7 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 ## 6. 网络暴露与安全边界
 
 - 上级节点负责域名与 TLS；本服务只监听 HTTP。除管理员后台外，无需鉴权的设备接口只有 `/api/device/casdon_link/profiles/v1/latest`（内容是签名包，可公开读取）与 `/healthz`；授权码数据上报端 `/api/device/auth_code/auth_data/v1/{archives,snapshots}` 使用数据源 Bearer 令牌，不需要也不接受管理员会话，必须在反向代理层开放上传统计大小与超时，并强制 HTTPS。
+- 授权码设备备注拉取端 `GET /api/device/auth_code/device_remarks/v1/remarks` 使用 `modules["device-remarks"].pullToken`（配置令牌）作为 Bearer 鉴权；未配置令牌时 503，缺失/错误令牌 401，服务端只保存配置对象中的令牌并用常量时间比较摘要。令牌只在配置文件与 MacToAuthCode 的 `deviceRemarksPull.token` 中出现，不通过管理接口返回、不写入 URL/日志/数据库；经反代公网访问时同样强制 HTTPS，并只开放所需设备路由。设备备注管理端 `/api/admin/auth_code/device_remarks/v1/*` 仍使用管理员会话 Cookie。
 - 数据源令牌只在创建/轮换响应的 `token` 字段返回一次，数据库只保存哈希与前缀；不要在 URL、访问日志或文档中记录明文。停用数据源或轮换令牌会立即使旧令牌失效。
 - 按当前约定不做 WAF/限流/IP 白名单等额外防护，服务面向内部人员使用；仍建议只把端口交给上级节点，不要额外开放数据库文件、密钥目录或运维接口。
 - 管理员密码是进入后台的唯一边界：务必使用强密码，不写入仓库；`cookieSecure` 在 HTTPS 下保持 `true`，并确保反代传递 `X-Forwarded-Proto: https`。
@@ -143,6 +145,8 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 | `GET /latest` 返回 404“暂无机型规则发布” | 还没有保存过任何机型规则；新增并保存第一个机型后即可 |
 | 设备已联网但仍是旧规则 | 旧版 casdon_link 只读内置规则，需安装带拉取/验签能力的新版本；或 App 验签失败回退缓存 |
 | 验签失败/keyId 不一致 | 确认服务器私钥与 App 内置公钥成对；检查是否替换过密钥但 App 未更新 |
+| 设备备注拉取接口返回 503“设备备注拉取未启用” | 在 Casdon 配置文件 `modules["device-remarks"].pullToken` 设置 24–256 字符且不含空白的随机令牌并重启；后台管理页维护列表不需要该令牌 |
+| 设备备注拉取接口返回 401“拉取令牌缺失或无效” | 确认 MacToAuthCode 配置的 `deviceRemarksPull.token` 与 Casdon 的 `pullToken` 完全一致，且请求头为 `Authorization: Bearer <token>`；轮换令牌后要同步修改 Mac 配置并重启 |
 
 ## 8. 服务自启动模板
 
@@ -172,5 +176,5 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 - 构建矩阵：`windows-2025`（`windows-x64`，zip）、`ubuntu-latest`（`linux-x64`，tar.gz）、`macos-15-intel`（`macos-x64`，tar.gz）。macOS 固定使用 Intel runner 产出 x64 包，避免 arm64 runner 排队；Apple Silicon 通过 Rosetta 2 运行。
 - 每个平台执行：`yarn install --frozen-lockfile` → `yarn test` → `yarn package:standalone` → 校验 `release/CasdonService/DEPLOYMENT.md` 存在且 ≥ 1,000 字节 → 归档 → 上传 workflow artifact。资产名为 `CasdonService-<tag>-<artifact>.(zip|tar.gz)`。
 - `release` job 下载三个平台的 artifact，用 `gh release create` 或 `gh release upload --clobber` 创建/更新对应 tag 的 GitHub Release 并附带全部资产。
-- 标签约定：版本号唯一来源为 `package.json#version`（当前 `0.4.0`），发布时使用对应 tag（如 `v0.4.0`）。工作流本身不校验 tag 与版本号一致，发版前需人工核对；修改版本后需重新构建 Web，页脚版本号来自构建时注入的 `__APP_VERSION__`。
+- 标签约定：版本号唯一来源为 `package.json#version`（当前 `0.5.0`），发布时使用对应 tag（如 `v0.5.0`）。工作流本身不校验 tag 与版本号一致，发版前需人工核对；修改版本后需重新构建 Web，页脚版本号来自构建时注入的 `__APP_VERSION__`。
 - 工作流只在推送 tag 时执行，普通分支提交不会自动打包或发布；需要重跑时，从该 tag 对应的 Actions 运行记录中重跑。

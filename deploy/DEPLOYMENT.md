@@ -65,6 +65,9 @@ node tools/generate-keypair.mjs --out-dir <本地密钥目录>
       "snapshotServiceUrl": "",
       "maxUploadBytes": 536870912,
       "maxExtractedBytes": 1073741824
+    },
+    "device-remarks": {
+      "pullToken": ""
     }
   }
 }
@@ -80,7 +83,8 @@ node tools/generate-keypair.mjs --out-dir <本地密钥目录>
 - 常用环境变量：`CASDON_HOST`、`CASDON_PORT`、`CASDON_ADMIN_USER`、`CASDON_ADMIN_PASSWORD`、`CASDON_OPERATION_PASSWORD`、`CASDON_DATA_DIR`、`CASDON_PUBLIC_DIR`、`CASDON_COOKIE_SECURE`、`CASDON_TIMEZONE`、`CASDON_DEBUG`、`CASDON_NAME`。
 - `modules["auth-data"]` 为可选配置，用于调整 MacToAuthCode 快照/归档上传的压缩与解压大小上限（默认 512 MiB / 1 GiB）；不配置也能使用数据管理页。数据源与上传令牌在后台“授权码 → 数据管理 → 数据源”创建或轮换，不需要写入配置文件。
 - `modules["auth-data"].snapshotServiceUrl` 是数据管理页右上角“打开快照服务”的地址，例如 `"http://127.0.0.1:8080"` 或经反代后的 HTTPS 地址；空串/不配置时隐藏该按钮。非空必须是绝对 http/https 地址，不能包含空白、用户名密码、query 或 hash；修改后重启服务。
-- 若 MacToAuthCode 经公网访问本服务，反代只开放 `/api/device/auth_code/auth_data/v1/*` 上传路由，允许足够的请求体大小/超时并强制 HTTPS；上传令牌只通过 `Authorization: Bearer` 传递，不放进 URL。管理后台与下载接口仍使用管理员会话 Cookie。
+- `modules["device-remarks"].pullToken` 是设备备注的拉取令牌：不配置或留空时后台“授权码 → 设备备注”仍可维护列表，但 MacToAuthCode 拉取接口返回 503；配置后必须是 24–256 个字符且不含空白的随机字符串（推荐用 `openssl rand -base64 32` 或密码管理器生成），并重启服务。把同一个令牌填入 MacToAuthCode 的 `deviceRemarksPull.token`，拉取地址指向 `https://<本服务地址>/api/device/auth_code/device_remarks/v1`；令牌只放在配置文件和请求头 `Authorization: Bearer` 中，不要写入 URL、工单或截图。
+- 若 MacToAuthCode 经公网访问本服务，反代只开放 `/api/device/auth_code/auth_data/v1/*` 上传路由与 `/api/device/auth_code/device_remarks/v1/remarks` 拉取路由，允许足够的请求体大小/超时并强制 HTTPS；上传令牌与设备备注拉取令牌只通过 `Authorization: Bearer` 传递，不放进 URL。管理后台与下载接口仍使用管理员会话 Cookie。
 
 ## 5. 启动与验证
 
@@ -103,7 +107,8 @@ chmod +x ./CasdonService
   2. 浏览器打开管理后台并登录，左侧 `casdon_link` 分组下应出现“机型规则”。
   3. 页面“签名密钥”应与生成密钥时打印的 `keyId` 一致。
   4. 新增或编辑机型并保存后，设备端 `GET /api/device/casdon_link/profiles/v1/latest` 才存在生效版本；尚未保存过任何机型时返回 404 属正常。
-  5. 左侧“授权码”分组下应出现“数据管理”；首次使用点击“数据源”创建供应商/数据源，保存一次性上传令牌并配置到 MacToAuthCode。
+  5. 左侧“授权码”分组下应出现“数据管理”和“设备备注”；首次使用点击“数据源”创建供应商/数据源，保存一次性上传令牌并配置到 MacToAuthCode。
+  6. 配置 `modules["device-remarks"].pullToken` 并重启后，`GET /api/device/auth_code/device_remarks/v1/remarks` 带 `Authorization: Bearer <pullToken>` 应返回 `{success:true,data:{version,items}}`；不带或带错令牌返回 401，未配置令牌时返回 503。
 - 当前已安装的 casdon_link 版本仍只读取内置规则，需要发布包含拉取/验签能力的 Android 版本后，在线规则才会在设备上生效。
 
 ## 6. 从源码运行（不使用发行包）
