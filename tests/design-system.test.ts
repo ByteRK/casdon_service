@@ -113,6 +113,11 @@ describe('design system constraints', () => {
     expect(editor).toContain('保存并生效')
     expect(editor).toContain('aria-label="识别路径"')
     expect(editor).toContain('for="profile-editor-operation-password"')
+    expect(editor).toContain('aria-expanded')
+    expect(editor).toContain('上移动作')
+    expect(editor).toContain('下移动作')
+    expect(editor).toContain('上移分组')
+    expect(editor).toContain('下移分组')
 
     const components = readFileSync('web/styles/components.css', 'utf8')
     const fieldStack = /\.field-stack\s*\{([\s\S]*?)\}/.exec(components)?.[1] ?? ''

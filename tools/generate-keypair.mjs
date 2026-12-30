@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
- * 生成机型规则签名用的 RSA 密钥对（默认 3072 位）。
- * 私钥只应离线保管，不要提交到仓库、不要上传到服务；服务只需要 profiles-public.pem。
+ * 生成机型规则与 casdon_link 修复包共用的 RSA 密钥对（默认 3072 位）。
+ * 当前统一密钥为 package-signing 密钥对（keyId b4f58297）；已有该密钥对时直接复制为
+ * profiles-private.pem / profiles-public.pem，不要另行生成第二套。仅在首次建立或整体轮换时使用本脚本。
+ * 私钥放在服务端受控路径（modules.profiles.privateKeyPath）并限制权限，不要提交到仓库或公开位置。
  *
  * 用法：node tools/generate-keypair.mjs [--out-dir ./keys] [--force]
  */

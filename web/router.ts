@@ -33,6 +33,11 @@ export const router = createRouter({
           meta: { title: '机型规则', permission: 'profiles.read' },
         },
         {
+          path: 'auth_code/auth_data',
+          component: () => import('./views/auth_code/AuthDataView.vue'),
+          meta: { title: '数据管理', permission: 'auth_data.read' },
+        },
+        {
           path: ':pathMatch(.*)*',
           component: () => import('./views/NotFoundView.vue'),
           meta: { title: '页面不存在' },

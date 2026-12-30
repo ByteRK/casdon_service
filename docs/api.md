@@ -1,14 +1,14 @@
 # 接口与签名包
 
-> 当前版本 `0.3.1`，模块 `profiles` v1，统一位于 casdon_link 应用命名空间下。
+> 当前版本 `0.4.0`，包含 `profiles` v1（casdon_link 命名空间）与 `auth-data` v1（auth_code 命名空间）。
 
 ## 1. 通用约定
 
 - 响应信封（除设备端签名包下载外）：成功 `{ "success": true, "data": ... }`；失败 `{ "success": false, "message": "...", "errors"?: string[] }`。HTTP 状态码同时反映错误类别（400 参数/校验/缺少操作密码、401 未登录、403 操作密码错误、404 不存在、500 服务器错误）。
 - 管理端鉴权：`POST /api/admin/login` 成功后设置 Cookie `casdon_session`（HttpOnly、SameSite=Strict、Path=/、8 小时有效；生产默认带 Secure，HTTP 本地调试可在配置里关闭）。除登录外所有 `/api/admin/*` 需要有效 Cookie；未登录返回 401。未知管理路径：未登录 401，已登录 404 `{success:false,message:'接口不存在'}`。
-- 时间：数据库与 API 的时间戳为 UTC 文本 `YYYY-MM-DD HH:MM:SS`；展示时区由 `GET /api/admin/time` 下发（前端统一经 `web/utils/time.ts` 转换）。
-- 请求体：JSON；全局上限 2 MB。
-- 命名空间：管理端 `/api/admin/casdon_link/<module>/v1`；设备端 `/api/device/casdon_link/<module>/v1`。管理页路由 `/casdon_link/<section>`。
+- 时间：profiles 的时间戳为 UTC 文本 `YYYY-MM-DD HH:MM:SS`；auth-data 新接口使用 UTC ISO 8601（如 `2026-12-30T05:35:00.000Z`）。展示时区均由 `GET /api/admin/time` 下发，前端统一经 `web/utils/time.ts` 转换。
+- 请求体：JSON 全局上限 2 MB；auth-data 的归档/快照上传使用独立的 `application/gzip` 流式入口与模块限额，不受 2 MB JSON 上限约束。
+- 命名空间：casdon_link 为 `/api/admin|device/casdon_link/<module>/v1` 与页面 `/casdon_link/<section>`；授权码数据管理为 `/api/admin|device/auth_code/auth_data/v1` 与页面 `/auth_code/auth_data`。
 
 ### 1.1 核心接口
 
@@ -102,7 +102,7 @@ interface DeviceProfile {
   "format": "casdonlink.profiles",
   "envelopeVersion": 1,
   "configVersion": 1,
-  "keyId": "12743116",
+  "keyId": "b4f58297",
   "payloadSha256": "<64 位小写十六进制>",
   "payload": "<base64>",
   "signature": "<base64>"
@@ -126,10 +126,58 @@ interface DeviceProfile {
 node tools/verify-bundle.mjs --public-key <公钥> --bundle bundle.json
 ```
 
-`tools/generate-keypair.mjs` 用于生成密钥对；私钥配置到服务端 `modules.profiles.privateKeyPath`，公钥内置到 casdon_link 用于验签。
+机型规则与 casdon_link 修复包共用同一套 RSA 密钥（当前 `keyId=b4f58297`）：服务端私钥配置到 `modules.profiles.privateKeyPath`（对应仓库 `keys/profiles-private.pem`），公钥直接使用 casdon_link 的 `keys/package-signing-public.pem`（服务端 `keys/profiles-public.pem` 与之保持一致），不要为规则单独再生成第二套密钥。`tools/generate-keypair.mjs` 仅用于首次建立或整体轮换统一密钥。
 
 ### 4.2 casdon_link 接入状态
 
-- 客户端接入尚未实现（截至服务 `0.2.0`）。需要在 casdon_link 内新增配置服务地址、签名包验签、缓存/回退与设置页检查入口；当前版本（3.5.0）仍只读取内置 `profiles.json`。
-- 建议把服务地址做成 release 内置的稳定 HTTPS 域名（debug 可覆盖），不要把私钥或真实规则写入客户端仓库。
-- App 侧现有 `PackageCrypto` 已验证 `SHA256withRSA` 与 keyId 规则，可直接复用该思路；规则解析继续使用 `DeviceProfileParser`。
+- casdon_link 3.6.x 已接入：启动、进入设备页和设置页“检查更新”会拉取签名包，校验 `keyId`、payload 哈希与 RSA 签名，通过后原子写入本地缓存；无网络、404、验签失败或版本降级保留上一份有效缓存，无缓存回退内置 `profiles.json`。
+- 机型规则与修复包共用同一套 RSA 密钥（当前 `keyId=b4f58297`），客户端使用 `package-signing-public.pem` 验签；服务端 `keys/profiles-private.pem` 与 `keys/profiles-public.pem` 应与该套密钥保持一致。不要把私钥或真实规则写入客户端仓库。
+- debug 构建可用 `-PprofileBaseUrl=http://<host>:<port>` 覆盖服务地址，release 固定使用内置生产地址；规则解析继续使用 `DeviceProfileParser`。
+
+## 5. 授权码数据管理接口（auth-data）
+
+管理页 `/auth_code/auth_data`；管理端前缀 `/api/admin/auth_code/auth_data/v1`（全部需要管理员 Cookie）；MacToAuthCode 上报端前缀 `/api/device/auth_code/auth_data/v1`（Bearer 数据源令牌，不使用管理员会话）。模块数据与文件存放在 `<dataDir>/auth-data/`，主库只保存元数据。
+
+### 5.1 数据源与管理端接口
+
+数据源对象包含：`id,supplierName,name,enabled,tokenPrefix,createdAt,lastUploadAt,snapshotCount,intervalMinutes,status,latest`。`status` 为 `ok`（正常）、`stale`（最新快照接收时间超过 `2 × uploadIntervalMinutes + 60 分钟`）、`never`（尚无快照）或 `disabled`（数据源停用，优先于其他状态）。
+
+快照对象包含：`id,sourceId,supplierName,sourceName,snapshotId,generatedAt,receivedAt,appVersion,schemaVersion,uploadIntervalMinutes,mainBytes,sha256,archiveCount,archiveBytes,archives[],integrity,summary`；`archives[]` 项为 `file,sha256,bytes,rows`，`summary` 为 `totalCodes,availableCodes,assignedCodes,pidCount,auditCount,importBatchCount`，`integrity` 固定为 `ok`。
+
+| 方法 | 路径 | 请求 | 说明 |
+|---|---|---|---|
+| GET | `/sources` | — | 返回 `{items: Source[]}`，按供应商、数据源名、ID 排序 |
+| POST | `/sources` | `{supplierName,name}` | 新建供应商下的数据源；同名冲突 409；返回 `{source,token}`，**token 仅此一次返回** |
+| PUT | `/sources/:id` | `{supplierName?,name?,enabled?}` | 改名或启停数据源；返回 `{source}`，不含 token |
+| POST | `/sources/:id/token` | — | 轮换上传令牌（旧令牌立即失效），返回 `{source,token}`，新 token 仅此一次返回 |
+| GET | `/snapshots?sourceId=&page=&pageSize=` | — | 分页（默认 1/20，最大 100），按接收时间倒序；返回 `{items,total,page,pageSize}` |
+| GET | `/snapshots/:id` | — | 单份快照详情；不存在 404 |
+| GET | `/snapshots/:id/download` | — | 动态组装 `.tar.gz` 完整离线包（`manifest.json`、`main.db` 与清单引用的 `archives/*.db`），附件下载 |
+
+### 5.2 上报端接口与包格式
+
+令牌通过 `Authorization: Bearer <token>` 传递，数据库只保存 SHA-256 哈希与前缀；缺失/未知 401，数据源停用 403。
+
+1. `POST /archives`：`Content-Type: application/gzip`，请求体为 gzip 压缩的月度归档 SQLite；请求头 `X-Macauth-Archive-Name: audit-YYYY-MM.db`、`X-Macauth-Archive-Sha256: <解压后数据库的 SHA-256>`。服务端流式落盘、解压、校验 `quick_check`、`audit_logs` 表、哈希与行数，并按“数据源 + 哈希”幂等去重（同哈希不同文件名 409）。响应 `{file,sha256,bytes,rows}`。
+2. `POST /snapshots`：`Content-Type: application/gzip`，请求体为 gzip tar 包，**只含** `manifest.json` 与 `main.db`。服务端校验包路径/条目、清单、主库哈希与大小、`quick_check`、`schema_meta.schema_version` 与核心表，并确认清单中每个归档都已在本数据源上传（缺失返回 422 `{success:false,message,errors:[...]}`）。同一数据源相同 `snapshotId` 重试幂等，内容不同返回 409；成功返回 `{id,snapshotId,snapshotSha256,receivedAt}`。
+
+快照包（上传与下载统一清单格式，`format=macauth.snapshot`、`formatVersion=1`）：
+
+```json
+{
+  "format": "macauth.snapshot",
+  "formatVersion": 1,
+  "snapshotId": "UUID",
+  "generatedAt": "2026-12-30T05:35:00.000Z",
+  "appVersion": "2.3.0",
+  "schemaVersion": 3,
+  "uploadIntervalMinutes": 300,
+  "mainDatabase": { "fileName": "main.db", "bytes": 123, "sha256": "64位小写hex" },
+  "archiveSet": [
+    { "file": "audit-2026-08.db", "bytes": 456, "sha256": "64位小写hex", "rows": 42 }
+  ]
+}
+```
+
+- 主库和归档均由 MacToAuthCode 用 `VACUUM INTO` 生成一致快照；归档单独按内容变化上传，未变化不重复传。快照清单固定引用当时的归档版本；完整下载包动态带上这些归档，Casdon 不把归档重复复制到每份快照。
+- 上传大小默认限额：压缩请求体 512 MiB、解压总量 1 GiB，可通过 `config.json` 的可选 `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes` 调优。超限返回 413；错误信封同通用约定。

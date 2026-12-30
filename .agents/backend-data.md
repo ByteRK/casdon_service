@@ -9,6 +9,7 @@
 - 已应用迁移不可改；未知/超前版本拒绝启动；pending 时先 `VACUUM INTO` 到 `<dataDir>/backups/pre-migration-*.db`，每个迁移独立事务，失败回滚并抛出可读错误。
 - profiles 迁移 v1：`profile_drafts`（单行 id=1：config_version、document_json、updated_at、updated_by）与 `profile_releases`（config_version 唯一、envelope_json、payload_json、payload_sha256、key_id、note、profile_count、created_at、created_by）。新变化追加 v2+。
 - `profile_drafts` 在新流程中只是**内部工作副本**：保存下一版本号与当前规则内容（`config_version` = 已发布 max+1），不对外暴露；`profile_releases` 保存每次保存生效的不可变签名包。
+- auth-data 迁移 v1：`auth_data_sources`（供应商/数据源名、启用状态、令牌哈希与前缀、时间）、`auth_data_archives`（数据源、归档文件名、sha256、字节、行数；`(source_id,sha256)` 唯一）、`auth_data_snapshots`（数据源、snapshot_id、主库 sha256/大小、生成/接收时间、应用/schema 版本、上报周期、manifest/archiveSet/summary JSON；`(source_id,snapshot_id)` 唯一）。快照主库与归档文件存 `<dataDir>/auth-data/`，不入主库。
 
 ## profiles 不变量（保存即生效）
 
@@ -30,6 +31,15 @@
 - 设备端：`GET /api/device/casdon_link/profiles/v1/latest`（原 `/api/device/profiles/v1/latest` 已移除）。
 - 修改签名包/设备接口 = 修改 App 契约，必须同步 `shared/profiles.ts`、`docs/api.md`、`tools/*`、测试，并考虑 `envelopeVersion`/`formatVersion` 扩展。
 
+## auth-data 模块
+
+- 模块 id `auth-data`，路由前缀见 [architecture.md](architecture.md)。管理端接口使用现有 `/api/admin/*` 会话 hook；上报端独立 Bearer 令牌鉴权（仅存 SHA-256 哈希，明文只在创建/轮换响应返回一次；未知 401、停用源 403）。
+- 上报为原始 gzip 流：`POST /archives` 上传单个月度归档，`POST /snapshots` 上传只含 `manifest.json` + `main.db` 的 tar.gz。服务端流式落盘并校验大小、tar 路径安全、清单、哈希、`quick_check`、核心表/字段、`schema_meta` 与清单一致；快照引用的每个归档必须已在本数据源存在（缺失 422，同哈希重名 409）。同一 `(source_id,snapshot_id)` 重试幂等，内容不同 409。
+- 快照摘要含授权码总数/可用/已分配/PID 数、主库审计条数与导入批次数；旧库没有 `import_batches` 时为 0。数据源状态：停用优先、无快照 `never`、超过 `2 × uploadIntervalMinutes + 60 分钟` 为 `stale`，否则 `ok`。
+- 下载接口动态生成完整 tar.gz（清单 + 主库 + 清单引用的归档），必须通过管理端会话鉴权；下载临时文件用后清理，不能把 `<dataDir>/auth-data/` 放入静态目录。缺少/被篡改的资产不返回半截文件（409/500 JSON）。
+- 默认上传限额 512 MiB（压缩）/1 GiB（解压），可由 `modules["auth-data"].maxUploadBytes`、`maxExtractedBytes` 调整（正整数）；不要通过提高全局 2 MB JSON bodyLimit 来支持上传。
+- 归档独立、按内容变化上传；快照清单固定引用归档版本。测试覆盖见 `tests/auth-data-api.test.ts`（16 项）；数据源与令牌、幂等、缺失归档 422、完整包下载、限额、旧快照摘要等都必须保持。
+
 ## 测试
 
-`yarn test`：7 文件 / 26 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`、`tests/auth.test.ts`。测试只使用临时目录与示例规则，不使用/不写入真实 `data/`。
+`yarn test`：9 文件 / 57 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`、`tests/auth.test.ts`；改 auth-data → `tests/auth-data-api.test.ts` 与 `tests/auth-data-design.test.ts`。测试只使用临时目录、合成数据库与示例规则，不使用/不写入真实 `data/`。

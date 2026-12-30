@@ -13,6 +13,10 @@
   "modules": {
     "profiles": {
       "privateKeyPath": "./keys/profiles-private.pem"
+    },
+    "auth-data": {
+      "maxUploadBytes": 536870912,
+      "maxExtractedBytes": 1073741824
     }
   }
 }

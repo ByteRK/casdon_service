@@ -7,6 +7,7 @@
 - 关键项：`host`（默认 0.0.0.0）、`port`（默认 8090，占用/保留时上探）、`dataDir`、`publicDir`（默认：源码 `runtimeDir/dist/public`；SEA `runtimeDir/public`）、`cookieSecure`（默认 true；仅 HTTPS 请求或反代 `X-Forwarded-Proto: https` 时给 Cookie 加 Secure，HTTP 下自动省略；设 false 强制关闭）、`timezone`、`debug`。
 - 环境变量：`CASDON_HOST/PORT/ADMIN_USER/ADMIN_PASSWORD/OPERATION_PASSWORD/DATA_DIR/PUBLIC_DIR/NAME/TIMEZONE/DEBUG/COOKIE_SECURE`；对应 CLI 为 `--operation-password`，文件键为 `operationPassword`。
 - 服务端持有签名私钥并自动签名；`keys/`、`*.pem`、`data/`、`config*.json` 已忽略。私钥文件权限仅运行账号可读，不要暴露给静态服务/Web 服务器，不要提交。公钥内置到 App。
+- auth-data 无需必填配置；可选 `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes`（正整数，默认 512 MiB / 1 GiB）限制上报压缩体与解压总量。上传文件在 `<dataDir>/auth-data/{archives,snapshots,tmp}/`，备份 `data/` 时必须一并覆盖；这些快照/归档包含授权码与操作日志，按敏感数据保护，不要放入静态目录。上报路由位于 `/api/device/auth_code/auth_data/v1/*`，由数据源 Bearer 令牌保护；若经公网反代，必须使用 HTTPS 并只暴露所需路由。
 - 密钥轮换：先生成新密钥并发布内置新公钥的 App，再替换服务端私钥文件并重启（当前单公钥）。
 - 运行方式：源码 `yarn install` → `yarn build` → `yarn start`；独立发行包 `yarn package:standalone` → `release/CasdonService/`（Node SEA 单文件 + `public/` + `deploy/` + `DEPLOYMENT.md` + `config.example.json`）。独立包必须在目标操作系统构建，不要求目标机安装 Node/Yarn。
 - SEA 路径：`loadConfig` 通过 `node:sea` 的 `isSea()` 判断；SEA 下未指定 `--config` 时读取程序本体旁的 `config.json`，默认 `dataDir`、`publicDir` 为程序本体旁的 `data/`、`public/`，与 `cwd` 无关；源码模式仍相对 `cwd`。配置文件里显式写出的相对路径仍相对配置文件所在目录。

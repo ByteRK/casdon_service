@@ -19,7 +19,7 @@ yarn test
 
 ## 2. 测试
 
-当前基线（`yarn test`）：**7 个测试文件 / 26 个用例**：
+当前基线（`yarn test`）：**9 个测试文件 / 57 个用例**：
 
 | 文件 | 覆盖 |
 |---|---|
@@ -29,18 +29,20 @@ yarn test
 | `tests/profiles-validation.test.ts` | 与 App 解析器对齐的规则校验及错误场景 |
 | `tests/profiles-signature.test.ts` | RSA-SHA256 签名/验签、keyId、篡改/错密钥/畸形包 |
 | `tests/profiles-api.test.ts` | 机型列表/新增/编辑/删除保存即签名生效、版本递增/内容不变不递增、重复/非法/越权、二级操作密码缺失/错误/误用登录密码拒绝且不改版本、设备拉取/304、签名验证、错误密钥启动失败 |
+| `tests/auth-data-api.test.ts` | auth-data 数据源/令牌仅返回一次、启停/轮换、归档上传与去重、快照清单/摘要/幂等/冲突/缺失归档 422、坏包/路径安全/限额、完整离线包下载与资产缺失错误、大文件流式上传（16 项） |
+| `tests/auth-data-design.test.ts` | 授权码导航/路由、API 适配器、数据源/快照页面结构与一次性令牌、本机地址仅存 localStorage、样式与传输/弹窗约束（15 项） |
 | `tests/design-system.test.ts` | 本地 FA 图标、样式集中、视图不直接访问 API、可访问性/表单对齐约束、页面文案简洁守卫（5 项） |
 
 断言是行为与安全边界，不要为了让测试通过而弱化断言。
 
 ## 3. 新增模块
 
-1. 新建 `server/modules/<app>/<id>/`（casdon_link 的模块放 `server/modules/casdon_link/<id>/`），导出 `CasdonModule`（`migrations` 可选、`register(app, ctx)` 必需）。
-2. 路由使用应用命名空间前缀：管理端 `/api/admin/casdon_link/<id>/v1/*`（自动受会话鉴权），设备端 `/api/device/casdon_link/<id>/v1/*`（模块自行声明是否需要鉴权；当前 profiles 为公开读取+签名）。
+1. 新建 `server/modules/<app>/<id>/`（casdon_link 放 `casdon_link/<id>/`，授权码放 `auth_code/<id>/`），导出 `CasdonModule`（`migrations` 可选、`register(app, ctx)` 必需）。
+2. 路由使用应用命名空间前缀：管理端 `/api/admin/<app>/<module>/v1/*`（自动受会话鉴权），设备端 `/api/device/<app>/<module>/v1/*`（模块自行声明鉴权；profiles 为公开读取+签名，auth-data 上报端为 Bearer 数据源令牌+原始 gzip 流）。
 3. 迁移版本从 1 开始、模块内独立递增；不要复用/修改别的模块的版本或表。
 4. 配置放 `config.modules.<id>`，在模块 `register` 里校验并解析相对路径（相对 `ctx.config.configDir`）。
 5. 在对应应用清单（casdon_link 为 `server/modules/casdon_link/index.ts`）登记，由 `server/modules/index.ts` 汇总；如需页面，新增 `web/views/casdon_link/*`（或对应栏目目录）、`web/api/*Api.ts`、`web/router.ts`（路由 `/casdon_link/<section>`）与 `web/navigation.ts` 项、`web/styles/pages-*.css`。后续修复包管理等栏目沿用 `/casdon_link/` 前缀。
-6. 更新 `docs/architecture.md` 模块表、`docs/api.md`、`AGENTS.md` 模块清单与本文件测试说明。
+6. 更新 `docs/architecture.md` 模块表、`docs/api.md`、`AGENTS.md` 模块清单与本文件测试说明。auth-data 是现有授权码应用的示例：模块 id `auth-data`、独立迁移/路由、文件资产存 `<dataDir>/auth-data/`、管理页 `/auth_code/auth_data`。
 
 模块间不直接 import；公共能力放 `server/core/` 或 `shared/`。
 

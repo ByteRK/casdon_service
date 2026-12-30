@@ -55,6 +55,7 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 | `--debug`（布尔） | `CASDON_DEBUG` | `debug` | 开启 Fastify 访问日志，默认关闭 |
 | `--cookie-secure`（布尔） | `CASDON_COOKIE_SECURE` | `cookieSecure` | 是否允许 `Secure`，默认 `true`；仅当请求为 HTTPS（含反代 `X-Forwarded-Proto: https`）时生效，HTTP 下自动省略 |
 | — | — | `modules.profiles.privateKeyPath` | **必填**，机型规则签名私钥（PEM，RSA）路径；缺失/非法则启动失败 |
+| — | — | `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes` | 可选正整数；数据上报压缩请求体/解压总量上限，默认 512 MiB / 1 GiB |
 
 `cookieSecure` 说明：默认 `true`。服务端只在请求确认经 HTTPS（直接 TLS 或反代传入 `X-Forwarded-Proto: https`）时给会话 Cookie 加 `Secure`；直接 HTTP 访问会自动省略 `Secure`，因此不会出现“登录成功但后续请求 401、被跳回登录页”。设为 `false` 会始终不带 `Secure`（HTTPS 下不建议）。如果 HTTPS 由反向代理终止，请让代理传递 `X-Forwarded-Proto: https`，以确保 Cookie 带 `Secure`。
 
@@ -70,8 +71,9 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 ## 4. 数据与备份
 
 - 文件：`<dataDir>/casdon-service.db` 及 `-wal`/`-shm`（WAL 是数据库的一部分，不能只复制主文件而漏 WAL）。
+- 授权码数据：`<dataDir>/auth-data/snapshots/<数据源ID>/<snapshotId>.db`（主库快照）、`<dataDir>/auth-data/archives/<数据源ID>/<sha256>.db`（月度归档资产）、`<dataDir>/auth-data/tmp/`（上传临时目录，启动时清理）。这些文件包含授权码、设备绑定与操作日志，按敏感数据保护，不能放入静态目录；备份或迁移 `data/` 时必须整体包含 `auth-data/`。
 - `<dataDir>/backups/`：每次有待应用迁移时自动生成 `pre-migration-<UTC时间戳>.db`（SQLite `VACUUM INTO` 一致性备份）；迁移失败会回滚对应事务并保留备份。
-- 数据内容：`profile_drafts`（内部工作副本：下一版本号与当前规则内容，不对外暴露）、`profile_releases`（每次保存生效的不可变签名包与载荷）、`module_migrations`（迁移台账）。
+- 数据内容：`profile_drafts`（内部工作副本：下一版本号与当前规则内容，不对外暴露）、`profile_releases`（每次保存生效的不可变签名包与载荷）、`auth_data_sources`（数据源与令牌哈希/前缀）、`auth_data_snapshots`（快照元数据/摘要/归档清单）、`auth_data_archives`（归档资产元数据）、`module_migrations`（迁移台账）。
 - 备份建议：发布/升级前或定期备份整个 `data/`（停服后复制最稳妥）；签名私钥另行受控备份，**不要**与可公开访问的内容放在一起。
 - 恢复：先停服；用备份整体替换 `<dataDir>/casdon-service.db`（包含 `-wal`/`-shm` 一并处理，或先删除旧的 WAL/SHM）；启动后检查迁移台账；数据不要手工删除/改写。
 - 规则版本本身在数据库里，迁移不会清空；新增模块/迁移必须只追加版本。
@@ -80,13 +82,15 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 
 ### 5.1 首次准备
 
+机型规则与 casdon_link 修复包共用同一套 RSA 密钥（当前 `keyId=b4f58297`）：直接复用修复包签名密钥对，服务端 `keys/profiles-private.pem` 对应 casdon_link 仓库的 `keys/package-signing-private.pem`，`keys/profiles-public.pem` 对应 `keys/package-signing-public.pem`，不要另行生成第二套规则密钥。
+
 1. 在装有 Node.js ≥ 22.5 的开发机或受控环境，在源码仓库生成密钥对（独立发行包不含 Node.js 与密钥生成脚本）：
    `node tools/generate-keypair.mjs --out-dir <安全目录>`
-   生成 `profiles-private.pem`（私钥）、`profiles-public.pem`（公钥），打印 `keyId`。
+   仅在尚未建立统一密钥对或整体轮换时执行，生成 `profiles-private.pem`（私钥）、`profiles-public.pem`（公钥）并打印 `keyId`；如已存在修复包密钥对，直接跳过此步并复制两端密钥。
 2. 把**私钥**放到服务器的受控目录（例如 `<部署目录>/keys/profiles-private.pem`），在 `config.json` 配置
    `"modules": { "profiles": { "privateKeyPath": "./keys/profiles-private.pem" } }`。
    限制该文件与目录的访问权限（仅运行服务的账号可读）；不要把 `keys/`、`*.pem` 提交到 Git。
-3. 把公钥内置到 casdon_link App（或先用于 `tools/verify-bundle.mjs` 离线核对）；启动服务后页面“签名密钥”显示的 keyId 应与生成时一致。
+3. 把公钥内置到 casdon_link App（统一使用 `keys/package-signing-public.pem`，构建时同步进 APK，或先用于 `tools/verify-bundle.mjs` 离线核对）；启动服务后页面“签名密钥”显示的 keyId 应与统一密钥一致（当前 `b4f58297`）。
 4. `keys/`、`*.pem`、`data/`、`config*.json` 已在 `.gitignore` 中；永远不要把私钥或真实业务规则提交到仓库/放进公开共享位置。
 
 > 安全说明：当前按需求由服务端自动签名，因此私钥保存在服务器上，服务进程或服务器被入侵即可能以该密钥签发规则。请限制文件权限、保护管理员密码、避免把 `keys/` 目录暴露给静态服务/Web 服务器，并把私钥纳入受控备份。App 端仍只信任内置公钥并在验签失败时回退缓存/内置规则。
@@ -102,15 +106,17 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 
 ### 5.3 密钥轮换
 
-当前服务只加载**一把**私钥；casdon_link 需要内置对应公钥（或后续支持多公钥/按 keyId 选择）。因此轮换流程是：生成新密钥对 → 先发布支持新公钥的 App 版本 → 再替换服务端私钥文件并重启。仅替换服务端私钥会让仍内置旧公钥的 App 拒绝新包（App 会保留旧缓存/内置规则，不会执行未验签内容）。
+当前服务只加载**一把**私钥，casdon_link 只内置一把统一公钥（机型规则与修复包共用，`package-signing-public.pem`）。轮换流程是：生成新密钥对 → 同步更新服务端 `keys/profiles-private.pem`、`keys/profiles-public.pem` 与 casdon_link 的修复包/规则统一公钥并发布新版 App → 再替换服务端私钥文件并重启。仅替换服务端私钥会让仍内置旧公钥的 App 拒绝新包（App 会保留旧缓存/内置规则，不会执行未验签内容）；若只更新规则公钥而不更新修复包公钥，会破坏“一套密钥”的约定。
 
 ## 6. 网络暴露与安全边界
 
-- 上级节点负责域名与 TLS；本服务只监听 HTTP。除管理员后台外，公开设备接口只有 `/api/device/casdon_link/profiles/v1/latest`（内容是签名包，可公开读取）。
+- 上级节点负责域名与 TLS；本服务只监听 HTTP。除管理员后台外，无需鉴权的设备接口只有 `/api/device/casdon_link/profiles/v1/latest`（内容是签名包，可公开读取）与 `/healthz`；授权码数据上报端 `/api/device/auth_code/auth_data/v1/{archives,snapshots}` 使用数据源 Bearer 令牌，不需要也不接受管理员会话，必须在反向代理层开放上传统计大小与超时，并强制 HTTPS。
+- 数据源令牌只在创建/轮换响应的 `token` 字段返回一次，数据库只保存哈希与前缀；不要在 URL、访问日志或文档中记录明文。停用数据源或轮换令牌会立即使旧令牌失效。
 - 按当前约定不做 WAF/限流/IP 白名单等额外防护，服务面向内部人员使用；仍建议只把端口交给上级节点，不要额外开放数据库文件、密钥目录或运维接口。
 - 管理员密码是进入后台的唯一边界：务必使用强密码，不写入仓库；`cookieSecure` 在 HTTPS 下保持 `true`，并确保反代传递 `X-Forwarded-Proto: https`。
 - 远程调用方对规则的信任来自签名与内置公钥，不来自传输层；不要在服务端增加跳过签名或未签名下发的开关。
 - 日志默认只记录错误与启动信息；调试模式才会输出访问日志，开启时注意不要在公共环境长期打开。
+- 上报端对上传包/归档执行大小限制、路径安全、哈希、`quick_check`、schema/核心表与归档引用校验；归档按“数据源 + sha256”去重。不要通过调大全局 2 MB JSON bodyLimit 来支持上传；大小上限使用 `modules["auth-data"]` 的两个可选字段。
 
 ## 7. 升级与故障排查
 
@@ -165,5 +171,5 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 - 构建矩阵：`windows-2025`（`windows-x64`，zip）、`ubuntu-latest`（`linux-x64`，tar.gz）、`macos-15-intel`（`macos-x64`，tar.gz）。macOS 固定使用 Intel runner 产出 x64 包，避免 arm64 runner 排队；Apple Silicon 通过 Rosetta 2 运行。
 - 每个平台执行：`yarn install --frozen-lockfile` → `yarn test` → `yarn package:standalone` → 校验 `release/CasdonService/DEPLOYMENT.md` 存在且 ≥ 1,000 字节 → 归档 → 上传 workflow artifact。资产名为 `CasdonService-<tag>-<artifact>.(zip|tar.gz)`。
 - `release` job 下载三个平台的 artifact，用 `gh release create` 或 `gh release upload --clobber` 创建/更新对应 tag 的 GitHub Release 并附带全部资产。
-- 标签约定：版本号唯一来源为 `package.json#version`（当前 `0.3.1`），发布时使用对应 tag（如 `v0.3.1`）。工作流本身不校验 tag 与版本号一致，发版前需人工核对；修改版本后需重新构建 Web，页脚版本号来自构建时注入的 `__APP_VERSION__`。
+- 标签约定：版本号唯一来源为 `package.json#version`（当前 `0.4.0`），发布时使用对应 tag（如 `v0.4.0`）。工作流本身不校验 tag 与版本号一致，发版前需人工核对；修改版本后需重新构建 Web，页脚版本号来自构建时注入的 `__APP_VERSION__`。
 - 工作流只在推送 tag 时执行，普通分支提交不会自动打包或发布；需要重跑时，从该 tag 对应的 Actions 运行记录中重跑。
