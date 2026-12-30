@@ -83,6 +83,12 @@ export interface AuthDataSource {
   latest: AuthDataSnapshot | null
 }
 
+/** 数据管理页的模块设置（来自 Casdon 配置文件，不来自浏览器本地存储）。 */
+export interface AuthDataSettings {
+  /** 已配置并规范化的快照服务地址；null 表示不显示入口。 */
+  snapshotServiceUrl: string | null
+}
+
 /** POST /archives 成功响应。 */
 export interface AuthDataArchiveUploadResult {
   file: string

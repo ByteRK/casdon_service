@@ -62,6 +62,7 @@ node tools/generate-keypair.mjs --out-dir <本地密钥目录>
       "privateKeyPath": "./keys/profiles-private.pem"
     },
     "auth-data": {
+      "snapshotServiceUrl": "",
       "maxUploadBytes": 536870912,
       "maxExtractedBytes": 1073741824
     }
@@ -78,6 +79,7 @@ node tools/generate-keypair.mjs --out-dir <本地密钥目录>
 - 时区只影响展示；数据库存 UTC。默认端口 `8090`；被占用会自动向后寻找可用端口并在启动日志打印最终地址，请把日志中的最终端口交给 IT。
 - 常用环境变量：`CASDON_HOST`、`CASDON_PORT`、`CASDON_ADMIN_USER`、`CASDON_ADMIN_PASSWORD`、`CASDON_OPERATION_PASSWORD`、`CASDON_DATA_DIR`、`CASDON_PUBLIC_DIR`、`CASDON_COOKIE_SECURE`、`CASDON_TIMEZONE`、`CASDON_DEBUG`、`CASDON_NAME`。
 - `modules["auth-data"]` 为可选配置，用于调整 MacToAuthCode 快照/归档上传的压缩与解压大小上限（默认 512 MiB / 1 GiB）；不配置也能使用数据管理页。数据源与上传令牌在后台“授权码 → 数据管理 → 数据源”创建或轮换，不需要写入配置文件。
+- `modules["auth-data"].snapshotServiceUrl` 是数据管理页右上角“打开快照服务”的地址，例如 `"http://127.0.0.1:8080"` 或经反代后的 HTTPS 地址；空串/不配置时隐藏该按钮。非空必须是绝对 http/https 地址，不能包含空白、用户名密码、query 或 hash；修改后重启服务。
 - 若 MacToAuthCode 经公网访问本服务，反代只开放 `/api/device/auth_code/auth_data/v1/*` 上传路由，允许足够的请求体大小/超时并强制 HTTPS；上传令牌只通过 `Authorization: Bearer` 传递，不放进 URL。管理后台与下载接口仍使用管理员会话 Cookie。
 
 ## 5. 启动与验证

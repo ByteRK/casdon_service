@@ -1,22 +1,18 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { APP_ICONS } from '../web/components/icons'
-import type { AuthDataSnapshot, AuthDataSourceStatus } from '../web/api/authDataApi'
+import type { AuthDataSource, AuthDataSnapshot, AuthDataSourceStatus } from '../web/api/authDataApi'
 import {
-  LOCAL_ORIGIN_PLACEHOLDER,
-  LOCAL_ORIGIN_STORAGE_KEY,
   PAGE_SIZE,
   formatBytes,
   formatInterval,
   formatNumber,
-  normalizeLocalOrigin,
-  persistLocalOrigin,
-  readLocalOrigin,
+  groupSourcesBySupplier,
   shortSnapshotId,
   snapshotMetrics,
   snapshotTotalPages,
+  sourceSupplierKey,
   sourceStatusMeta,
-  type OriginStorage,
 } from '../web/views/auth_code/authDataModel'
 
 function read(path: string) {
@@ -65,17 +61,19 @@ function makeSnapshot(overrides: Partial<AuthDataSnapshot> = {}): AuthDataSnapsh
   }
 }
 
-function memoryStorage(): OriginStorage & { data: Map<string, string> } {
-  const data = new Map<string, string>()
+function makeSource(
+  overrides: Partial<AuthDataSource> & Pick<AuthDataSource, 'id' | 'supplierName' | 'name'>,
+): AuthDataSource {
   return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => {
-      data.set(key, value)
-    },
-    removeItem: (key) => {
-      data.delete(key)
-    },
+    enabled: true,
+    tokenPrefix: 'prefix01',
+    createdAt: '2026-12-30T05:00:00.000Z',
+    lastUploadAt: null,
+    snapshotCount: 0,
+    intervalMinutes: null,
+    status: 'never',
+    latest: null,
+    ...overrides,
   }
 }
 
@@ -102,10 +100,11 @@ describe('auth_data API adapter', () => {
     const adapter = read('web/api/authDataApi.ts')
     expect(adapter.length).toBeGreaterThan(500)
     expect(adapter).toContain("const BASE = '/api/admin/auth_code/auth_data/v1'")
-    for (const endpoint of ['/sources', '/snapshots', '/token', '/download']) {
+    for (const endpoint of ['/settings', '/sources', '/snapshots', '/token', '/download']) {
       expect(adapter).toContain(endpoint)
     }
     for (const method of [
+      'settings',
       'listSources',
       'createSource',
       'updateSource',
@@ -120,7 +119,7 @@ describe('auth_data API adapter', () => {
     expect(adapter).toContain("json('POST'")
     expect(adapter).toContain("json('PUT'")
     expect(adapter).toContain('URLSearchParams')
-    // The browser-local address never reaches the Casdon API adapter.
+    // 快照服务地址仅通过管理端设置接口读取；浏览器不再保存本地地址。
     expect(adapter).not.toMatch(/localStorage|localOrigin|127\.0\.0\.1/)
 
     const barrel = read('web/api/index.ts')
@@ -131,20 +130,26 @@ describe('auth_data API adapter', () => {
 })
 
 describe('auth_data page structure', () => {
-  it('implements local toolbar, source switching, latest snapshot, history pagination and detail/download actions', () => {
+  it('implements header actions, source switching, latest snapshot, history pagination and detail/download actions', () => {
     const source = view('AuthDataView.vue')
     expect(source).toContain('<PageHeader')
     expect(source).toContain('title="数据管理"')
     expect(source).toContain('刷新')
     expect(source).toContain('数据源')
-    expect(source).toContain('本地 MacToAuthCode 地址')
-    expect(source).toContain('打开本地服务')
-    expect(source).toContain(':placeholder="LOCAL_ORIGIN_PLACEHOLDER"')
+    expect(source).toContain('打开快照服务')
+    expect(source).toContain('v-if="snapshotServiceUrl"')
+    expect(source).toContain('authDataApi.settings()')
+    expect(source).not.toContain('本地 MacToAuthCode 地址')
+    expect(source).not.toContain('打开本地服务')
+    expect(source).not.toContain('LOCAL_ORIGIN')
+    expect(source).not.toContain('localStorage')
+    expect(source).not.toContain('<el-input')
     expect(source).not.toContain('127.0.0.1')
-    expect(source).toContain('readLocalOrigin()')
-    expect(source).toContain('persistLocalOrigin(')
-    expect(source).toContain('normalizeLocalOrigin(')
-    expect(source).toContain("window.open(target, '_blank', 'noopener,noreferrer')")
+    const actionsStart = source.indexOf('<template #actions>')
+    const actionsEnd = source.indexOf('</template>', actionsStart)
+    expect(actionsStart).toBeGreaterThan(-1)
+    expect(source.slice(actionsStart, actionsEnd)).toContain('打开快照服务')
+    expect(source.slice(actionsStart, actionsEnd)).toContain('v-if="snapshotServiceUrl"')
     expect(source).toContain('下载完整包')
     expect(source).toContain('下载中')
     expect(source).toContain('最新快照')
@@ -165,14 +170,17 @@ describe('auth_data page structure', () => {
     expect(source).toContain('SnapshotDetailDialog')
   })
 
-  it('keeps the local MacToAuthCode address browser-only and never calls the local API', () => {
+  it('opens the configured snapshot service only through a safe http/https target', () => {
     const source = view('AuthDataView.vue')
-    // Only the explicit open action may use the local address; API traffic stays on the adapter.
+    // 跳转只针对配置下发并校验过的 http/https 地址；不直接请求快照服务。
     expect(source).not.toMatch(/fetch\s*\(/)
-    expect(source).not.toMatch(/authDataApi\.[a-zA-Z]+\([^)]*localOrigin/)
-    expect(source).not.toMatch(/localOrigin[^\n]*\/api\//)
+    expect(source).not.toMatch(/authDataApi\.[a-zA-Z]+\([^)]*snapshotServiceUrl/)
+    expect(source).not.toMatch(/snapshotServiceUrl[^\n]*\/api\//)
     expect(source).not.toMatch(/window\.location/)
-    expect(source).not.toContain('window.open(target)')
+    expect(source).toContain('new URL(target)')
+    expect(source).toContain("parsed.protocol !== 'http:' && parsed.protocol !== 'https:'")
+    expect(source).toContain("window.open(parsed.href, '_blank', 'noopener,noreferrer')")
+    expect(source).not.toContain('window.open(target')
   })
 
   it('manages data sources with one-time tokens, enable/disable and rotation', () => {
@@ -194,6 +202,11 @@ describe('auth_data page structure', () => {
     expect(source).toContain('authDataApi.rotateToken(')
     expect(source).toContain("source.enabled ? '停用' : '启用'")
     expect(source).toContain('轮换令牌')
+    expect(source).toContain('groupSourcesBySupplier(')
+    expect(source).toContain('v-for="(group, groupIndex) in sourceGroups"')
+    expect(source).toContain('class="auth-ds-group"')
+    expect(source).toContain('{{ group.supplierName }}')
+    expect(source).not.toContain('auth-ds-row__supplier')
     expect(source).toContain('role="alert"')
     // The plaintext token is cleared when the dialog closes, so it is never shown twice.
     expect(source).toMatch(/if \(!open\) reset\(\)/)
@@ -231,12 +244,14 @@ describe('auth_data design constraints', () => {
     for (const selector of [
       '.auth-data-layout',
       '.auth-source-list',
+      '.auth-source-group',
       '.auth-source-item',
       '.auth-metrics',
       '.auth-facts',
       '.auth-table',
       '.auth-token',
       '.auth-ds-row',
+      '.auth-ds-group',
       '.auth-detail',
     ]) {
       expect(css, `pages-auth-data.css misses ${selector}`).toContain(selector)
@@ -299,56 +314,48 @@ describe('auth_data design constraints', () => {
   })
 })
 
-describe('auth_data local origin helpers', () => {
-  it('accepts only http/https addresses and drops query, hash and credentials', () => {
-    expect(LOCAL_ORIGIN_PLACEHOLDER).toBe('http://127.0.0.1:8080')
-    expect(normalizeLocalOrigin('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080')
-    expect(normalizeLocalOrigin('  http://127.0.0.1:8080/  ')).toBe('http://127.0.0.1:8080')
-    expect(normalizeLocalOrigin('https://auth.local:8443/mirror?tab=1#top')).toBe(
-      'https://auth.local:8443/mirror',
-    )
-    expect(normalizeLocalOrigin('http://user:pass@127.0.0.1:8080/')).toBe('http://127.0.0.1:8080')
-    for (const invalid of [
-      '',
-      '   ',
-      '127.0.0.1:8080',
-      'ftp://127.0.0.1',
-      'javascript:alert(1)',
-      'file:///C:/data',
-      'http://',
-    ]) {
-      expect(normalizeLocalOrigin(invalid), `should reject ${JSON.stringify(invalid)}`).toBeNull()
-    }
+describe('auth_data supplier grouping', () => {
+  it('groups the same supplier together, ignoring case and surrounding whitespace, while preserving order', () => {
+    expect(sourceSupplierKey('  Acme  ')).toBe('acme')
+    const groups = groupSourcesBySupplier([
+      makeSource({ id: 1, supplierName: '华东区', name: '主库' }),
+      makeSource({ id: 2, supplierName: '华南区', name: '备用' }),
+      makeSource({ id: 3, supplierName: ' 华东区 ', name: '二号' }),
+      makeSource({ id: 4, supplierName: 'Acme', name: 'Main' }),
+      makeSource({ id: 5, supplierName: 'acme', name: 'Backup' }),
+    ])
+    expect(groups.map((group) => [group.key, group.supplierName, group.sources.map((source) => source.id)])).toEqual([
+      ['华东区', '华东区', [1, 3]],
+      ['华南区', '华南区', [2]],
+      ['acme', 'Acme', [4, 5]],
+    ])
   })
 
-  it('persists the address in a namespaced browser storage key only', () => {
-    expect(LOCAL_ORIGIN_STORAGE_KEY).toMatch(/^casdon\./)
-    const storage = memoryStorage()
-    expect(readLocalOrigin(storage)).toBe('')
-    persistLocalOrigin('  http://127.0.0.1:8080  ', storage)
-    expect(storage.data.get(LOCAL_ORIGIN_STORAGE_KEY)).toBe('http://127.0.0.1:8080')
-    expect(readLocalOrigin(storage)).toBe('http://127.0.0.1:8080')
-    persistLocalOrigin('   ', storage)
-    expect(storage.data.has(LOCAL_ORIGIN_STORAGE_KEY)).toBe(false)
-    expect(readLocalOrigin(storage)).toBe('')
-    expect(readLocalOrigin(null)).toBe('')
-    expect(() => persistLocalOrigin('http://127.0.0.1:8080', null)).not.toThrow()
+  it('handles empty input and returns new group arrays without mutating the source list', () => {
+    expect(groupSourcesBySupplier([])).toEqual([])
+    const sources = [
+      makeSource({ id: 1, supplierName: 'Acme', name: 'One' }),
+      makeSource({ id: 2, supplierName: 'Acme', name: 'Two' }),
+    ]
+    const groups = groupSourcesBySupplier(sources)
+    expect(groups[0]!.sources.map((source) => source.id)).toEqual([1, 2])
+    expect(groups[0]!.sources).not.toBe(sources)
+    sources.push(makeSource({ id: 3, supplierName: 'Acme', name: 'Three' }))
+    expect(groups[0]!.sources).toHaveLength(2)
   })
 
-  it('degrades gracefully when storage is unavailable', () => {
-    const broken: OriginStorage = {
-      getItem() {
-        throw new Error('blocked')
-      },
-      setItem() {
-        throw new Error('blocked')
-      },
-      removeItem() {
-        throw new Error('blocked')
-      },
-    }
-    expect(readLocalOrigin(broken)).toBe('')
-    expect(() => persistLocalOrigin('http://127.0.0.1:8080', broken)).not.toThrow()
+  it('renders supplier group headings in both the source panel and data source dialog', () => {
+    const page = view('AuthDataView.vue')
+    expect(page).toContain('groupSourcesBySupplier(')
+    expect(page).toContain('v-for="(group, groupIndex) in sourceGroups"')
+    expect(page).toContain('class="auth-source-group"')
+    expect(page).toContain('role="group"')
+    expect(page).toContain(':aria-labelledby="`auth-supplier-group-${groupIndex}`"')
+    expect(page).toContain('{{ group.supplierName }}')
+    expect(page).not.toContain('auth-source-item__supplier')
+    const dialog = view('DataSourceDialog.vue')
+    expect(dialog).toContain('groupSourcesBySupplier(props.sources)')
+    expect(dialog).toContain(':aria-labelledby="`auth-ds-supplier-${groupIndex}`"')
   })
 })
 

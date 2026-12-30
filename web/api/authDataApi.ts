@@ -69,6 +69,10 @@ export interface AuthDataSourceList {
   items: AuthDataSource[]
 }
 
+export interface AuthDataSettings {
+  snapshotServiceUrl: string | null
+}
+
 export interface AuthDataSourceResult {
   source: AuthDataSource
 }
@@ -94,6 +98,9 @@ export interface AuthDataSnapshotPage {
  * 授权码数据管理适配器。视图只通过这里访问管理端接口；令牌明文仅由创建/轮换响应返回一次。
  */
 export const authDataApi = {
+  settings() {
+    return api<AuthDataSettings>(`${BASE}/settings`)
+  },
   listSources() {
     return api<AuthDataSourceList>(`${BASE}/sources`)
   },

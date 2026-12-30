@@ -1,18 +1,8 @@
 import type { AppIconName } from '../../components/icons'
-import type { AuthDataSnapshot, AuthDataSourceStatus } from '../../api/authDataApi'
+import type { AuthDataSource, AuthDataSnapshot, AuthDataSourceStatus } from '../../api/authDataApi'
 
 /** 历史快照每页条数，需与后端 pageSize 上限（100）兼容。 */
 export const PAGE_SIZE = 10
-
-/** 本地 MacToAuthCode 地址只保存在当前浏览器。 */
-export const LOCAL_ORIGIN_STORAGE_KEY = 'casdon.auth-data.local-origin'
-export const LOCAL_ORIGIN_PLACEHOLDER = 'http://127.0.0.1:8080'
-
-export interface OriginStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
 
 export interface SourceStatusMeta {
   label: string
@@ -29,6 +19,30 @@ const SOURCE_STATUS_META: Record<AuthDataSourceStatus, SourceStatusMeta> = {
 
 export function sourceStatusMeta(status: AuthDataSourceStatus): SourceStatusMeta {
   return SOURCE_STATUS_META[status] ?? SOURCE_STATUS_META.never
+}
+
+export interface SourceGroup {
+  key: string
+  supplierName: string
+  sources: AuthDataSource[]
+}
+
+/** 供应商名称用于归类的键：忽略首尾空白与大小写。 */
+export function sourceSupplierKey(value: string): string {
+  return value.trim().toLowerCase()
+}
+
+/** 按供应商把数据源归到同一组，保留首次出现的供应商顺序与组内原有顺序。 */
+export function groupSourcesBySupplier(sources: readonly AuthDataSource[]): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>()
+  for (const source of sources) {
+    const supplierName = source.supplierName.trim()
+    const key = sourceSupplierKey(supplierName)
+    const existing = groups.get(key)
+    if (existing) existing.sources.push(source)
+    else groups.set(key, { key, supplierName, sources: [source] })
+  }
+  return [...groups.values()]
 }
 
 export type AuthMetricTone = 'success' | 'info'
@@ -100,52 +114,6 @@ export function snapshotMetrics(snapshot: AuthDataSnapshot, options: { detailed?
     )
   }
   return metrics
-}
-
-/**
- * 校验并规范化本地 MacToAuthCode 地址：仅允许 http/https，保留主机与路径，丢弃 query/hash 与凭据。
- * 返回 null 表示不可打开。
- */
-export function normalizeLocalOrigin(value: string): string | null {
-  const raw = value.trim()
-  if (!raw) return null
-  let parsed: URL
-  try {
-    parsed = new URL(raw)
-  } catch {
-    return null
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
-  if (!parsed.hostname) return null
-  const path = parsed.pathname === '/' ? '' : parsed.pathname
-  return `${parsed.protocol}//${parsed.host}${path}`
-}
-
-function defaultOriginStorage(): OriginStorage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage
-  } catch {
-    return null
-  }
-}
-
-export function readLocalOrigin(storage: OriginStorage | null = defaultOriginStorage()): string {
-  try {
-    return storage?.getItem(LOCAL_ORIGIN_STORAGE_KEY)?.trim() ?? ''
-  } catch {
-    return ''
-  }
-}
-
-export function persistLocalOrigin(value: string, storage: OriginStorage | null = defaultOriginStorage()): void {
-  try {
-    if (!storage) return
-    const trimmed = value.trim()
-    if (trimmed) storage.setItem(LOCAL_ORIGIN_STORAGE_KEY, trimmed)
-    else storage.removeItem(LOCAL_ORIGIN_STORAGE_KEY)
-  } catch {
-    // 浏览器禁用存储时本次会话仍可使用输入框。
-  }
 }
 
 /** 复制一次性令牌：优先 Clipboard API，HTTP 场景回退到临时 textarea。 */

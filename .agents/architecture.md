@@ -22,7 +22,7 @@
 - 核心：`server/config.ts`、`server/app.ts`、`server/main.ts`、`server/core/*`、`server/db/*`、`server/domain/time.ts`、`server/runtime/network.ts`。
 - profiles 模块：`server/modules/casdon_link/profiles/{migrations,validation,signature,repository,service,routes,index}.ts`；共享契约 `shared/profiles.ts`；casdon_link 应用模块总表 `server/modules/casdon_link/index.ts`。
 - auth-data 模块：`server/modules/auth_code/auth_data/{migrations,validation,inspect,tar,repository,service,routes,index}.ts`；共享契约 `shared/auth-data.ts`；应用模块总表 `server/modules/auth_code/index.ts`（模块 id `auth-data`）。
-- 前端：`web/views/HomeView.vue`（全屏动态视觉空白首页）与 `web/composables/useHomeScene.ts`（Canvas 几何线条/低饱和光圈场景）、`web/views/casdon_link/ProfilesView.vue`、`web/views/auth_code/AuthDataView.vue`（数据源列表/最新快照/历史/下载/本机地址）、`web/views/auth_code/{DataSourceDialog,SnapshotDetailDialog}.vue`、`web/components/ProfileEditorDialog.vue`、`web/components/AppDialog.vue`/`ConfirmDialog.vue`、`web/api/{client,authApi,profilesApi,authDataApi}.ts`、`web/styles/pages-home.css`、`web/styles/pages-profiles.css`、`web/styles/pages-auth-data.css`。
+- 前端：`web/views/HomeView.vue`（全屏动态视觉空白首页）与 `web/composables/useHomeScene.ts`（Canvas 几何线条/低饱和光圈场景）、`web/views/casdon_link/ProfilesView.vue`、`web/views/auth_code/AuthDataView.vue`（按供应商分组的数据源列表/最新快照/历史/下载/页头快照服务入口）、`web/views/auth_code/{DataSourceDialog,SnapshotDetailDialog}.vue`、`web/components/ProfileEditorDialog.vue`、`web/components/AppDialog.vue`/`ConfirmDialog.vue`、`web/api/{client,authApi,profilesApi,authDataApi}.ts`、`web/styles/pages-home.css`、`web/styles/pages-profiles.css`、`web/styles/pages-auth-data.css`。
 - 工具：`tools/generate-keypair.mjs`、`tools/verify-bundle.mjs`（仅 Node 内置模块）。
 
 ## 硬边界

@@ -136,7 +136,7 @@ node tools/verify-bundle.mjs --public-key <公钥> --bundle bundle.json
 
 ## 5. 授权码数据管理接口（auth-data）
 
-管理页 `/auth_code/auth_data`；管理端前缀 `/api/admin/auth_code/auth_data/v1`（全部需要管理员 Cookie）；MacToAuthCode 上报端前缀 `/api/device/auth_code/auth_data/v1`（Bearer 数据源令牌，不使用管理员会话）。模块数据与文件存放在 `<dataDir>/auth-data/`，主库只保存元数据。
+管理页 `/auth_code/auth_data`；管理端前缀 `/api/admin/auth_code/auth_data/v1`（全部需要管理员 Cookie）；MacToAuthCode 上报端前缀 `/api/device/auth_code/auth_data/v1`（Bearer 数据源令牌，不使用管理员会话）。模块数据与文件存放在 `<dataDir>/auth-data/`，主库只保存元数据。数据管理页右上角的“打开快照服务”入口来自可选配置 `modules["auth-data"].snapshotServiceUrl`（未配置/空串隐藏，不保存在浏览器）。
 
 ### 5.1 数据源与管理端接口
 
@@ -146,6 +146,7 @@ node tools/verify-bundle.mjs --public-key <公钥> --bundle bundle.json
 
 | 方法 | 路径 | 请求 | 说明 |
 |---|---|---|---|
+| GET | `/settings` | — | 返回 `{snapshotServiceUrl}`；值来自 `modules["auth-data"].snapshotServiceUrl`，未配置/空串为 `null`。配置非空时必须是绝对 http/https 地址，不允许空白、用户名/密码、query 或 hash，只保留协议、主机与路径；非法配置会让服务启动失败 |
 | GET | `/sources` | — | 返回 `{items: Source[]}`，按供应商、数据源名、ID 排序 |
 | POST | `/sources` | `{supplierName,name}` | 新建供应商下的数据源；同名冲突 409；返回 `{source,token}`，**token 仅此一次返回** |
 | PUT | `/sources/:id` | `{supplierName?,name?,enabled?}` | 改名或启停数据源；返回 `{source}`，不含 token |
@@ -180,4 +181,4 @@ node tools/verify-bundle.mjs --public-key <公钥> --bundle bundle.json
 ```
 
 - 主库和归档均由 MacToAuthCode 用 `VACUUM INTO` 生成一致快照；归档单独按内容变化上传，未变化不重复传。快照清单固定引用当时的归档版本；完整下载包动态带上这些归档，Casdon 不把归档重复复制到每份快照。
-- 上传大小默认限额：压缩请求体 512 MiB、解压总量 1 GiB，可通过 `config.json` 的可选 `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes` 调优。超限返回 413；错误信封同通用约定。
+- 上传大小默认限额：压缩请求体 512 MiB、解压总量 1 GiB，可通过 `config.json` 的可选 `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes` 调优。超限返回 413；错误信封同通用约定。`modules["auth-data"].snapshotServiceUrl` 仅控制页面右上角快照服务入口，不参与上报鉴权。

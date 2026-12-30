@@ -1,7 +1,7 @@
 # 开发与验证
 
 - 命令：`yarn install`、`yarn dev`（build:web + tsx watch）、`yarn build`（typecheck + Vite + tsc）、`yarn start`、`yarn package:standalone`、`yarn typecheck`、`yarn test`。
-- 测试基线：9 文件 / 57 用例（见 [docs/development.md](../docs/development.md) 表格）。测试使用临时 keypair/SQLite/目录与合成数据，绝不使用真实 `data/`；不要用放宽断言的方式“修复”失败。auth-data 测试覆盖原始 gzip 流式上传、tar 路径安全、大小限额、归档去重、缺失归档 422、完整离线包下载与内存/临时文件清理。
+- 测试基线：9 文件 / 58 用例（见 [docs/development.md](../docs/development.md) 表格）。测试使用临时 keypair/SQLite/目录与合成数据，绝不使用真实 `data/`；不要用放宽断言的方式“修复”失败。auth-data 测试覆盖原始 gzip 流式上传、tar 路径安全、大小限额、归档去重、缺失归档 422、完整离线包下载、设置接口/地址配置校验与内存/临时文件清理。
 - 独立打包/部署改动后：`yarn package:standalone` 必须在当前目标系统成功，检查 `release/CasdonService/` 内有 `CasdonService(.exe)`、`public/`、`deploy/`、`config.example.json` 与根目录 `DEPLOYMENT.md`（≥1,000 字节）；用临时目录复制发行包并通过可执行文件完成 `/healthz` 与静态页冒烟，不要触碰真实 `data/` 与 `keys/`。
 - 本地源码运行配置：`config.example.json` 的 `publicDir` 面向独立包（`./public`），复制给源码运行时要改成 `./dist/public` 或删除。
 - 端到端冒烟（交互式编辑、自动签名）：生成 keypair → 配 config（`cookieSecure` 可保留默认 true（HTTP 自动省略 Secure）或设 false；设置 `adminPassword` 与独立的 `operationPassword`；`modules.profiles.privateKeyPath` 指向私钥）→ 登录 → `GET /api/admin/casdon_link/profiles/v1/profiles` → POST/PUT/DELETE 单条机型（请求体携带正确的 `operationPassword`）→ 每次变化后 `version` 递增并校验 `GET /api/device/casdon_link/profiles/v1/latest`（ETag/304、`tools/verify-bundle.mjs` 验签）。正式路径为 `yarn build` + `node --experimental-sqlite dist/server/main.js --config ...`。

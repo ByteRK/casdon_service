@@ -56,6 +56,7 @@ yarn package:standalone         # 输出 release/CasdonService/；脚本内部�
 | `--cookie-secure`（布尔） | `CASDON_COOKIE_SECURE` | `cookieSecure` | 是否允许 `Secure`，默认 `true`；仅当请求为 HTTPS（含反代 `X-Forwarded-Proto: https`）时生效，HTTP 下自动省略 |
 | — | — | `modules.profiles.privateKeyPath` | **必填**，机型规则签名私钥（PEM，RSA）路径；缺失/非法则启动失败 |
 | — | — | `modules["auth-data"].maxUploadBytes` / `maxExtractedBytes` | 可选正整数；数据上报压缩请求体/解压总量上限，默认 512 MiB / 1 GiB |
+| — | — | `modules["auth-data"].snapshotServiceUrl` | 可选；数据管理页右上角“打开快照服务”的链接（如 `http://127.0.0.1:8080`）。空串/未配置隐藏按钮；非空须为绝对 http/https 地址，不能含空白、用户名/密码、query 或 hash；修改后重启生效 |
 
 `cookieSecure` 说明：默认 `true`。服务端只在请求确认经 HTTPS（直接 TLS 或反代传入 `X-Forwarded-Proto: https`）时给会话 Cookie 加 `Secure`；直接 HTTP 访问会自动省略 `Secure`，因此不会出现“登录成功但后续请求 401、被跳回登录页”。设为 `false` 会始终不带 `Secure`（HTTPS 下不建议）。如果 HTTPS 由反向代理终止，请让代理传递 `X-Forwarded-Proto: https`，以确保 Cookie 带 `Secure`。
 

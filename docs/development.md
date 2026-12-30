@@ -19,7 +19,7 @@ yarn test
 
 ## 2. 测试
 
-当前基线（`yarn test`）：**9 个测试文件 / 57 个用例**：
+当前基线（`yarn test`）：**9 个测试文件 / 58 个用例**：
 
 | 文件 | 覆盖 |
 |---|---|
@@ -29,8 +29,8 @@ yarn test
 | `tests/profiles-validation.test.ts` | 与 App 解析器对齐的规则校验及错误场景 |
 | `tests/profiles-signature.test.ts` | RSA-SHA256 签名/验签、keyId、篡改/错密钥/畸形包 |
 | `tests/profiles-api.test.ts` | 机型列表/新增/编辑/删除保存即签名生效、版本递增/内容不变不递增、重复/非法/越权、二级操作密码缺失/错误/误用登录密码拒绝且不改版本、设备拉取/304、签名验证、错误密钥启动失败 |
-| `tests/auth-data-api.test.ts` | auth-data 数据源/令牌仅返回一次、启停/轮换、归档上传与去重、快照清单/摘要/幂等/冲突/缺失归档 422、坏包/路径安全/限额、完整离线包下载与资产缺失错误、大文件流式上传（16 项） |
-| `tests/auth-data-design.test.ts` | 授权码导航/路由、API 适配器、数据源/快照页面结构与一次性令牌、本机地址仅存 localStorage、样式与传输/弹窗约束（15 项） |
+| `tests/auth-data-api.test.ts` | auth-data 数据源/令牌仅返回一次、启停/轮换、归档上传与去重、快照清单/摘要/幂等/冲突/缺失归档 422、坏包/路径安全/限额、完整离线包下载与资产缺失错误、大文件流式上传、设置接口与 `snapshotServiceUrl` 校验（17 项） |
+| `tests/auth-data-design.test.ts` | 授权码导航/路由、API 适配器、页头“打开快照服务”按钮/安全跳转、无输入框与 localStorage、供应商分组 helpers/模板、数据源/快照页面结构与一次性令牌、样式与传输/弹窗约束（15 项） |
 | `tests/design-system.test.ts` | 本地 FA 图标、样式集中、视图不直接访问 API、可访问性/表单对齐约束、页面文案简洁守卫（5 项） |
 
 断言是行为与安全边界，不要为了让测试通过而弱化断言。

@@ -15,6 +15,7 @@
       "privateKeyPath": "./keys/profiles-private.pem"
     },
     "auth-data": {
+      "snapshotServiceUrl": "",
       "maxUploadBytes": 536870912,
       "maxExtractedBytes": 1073741824
     }

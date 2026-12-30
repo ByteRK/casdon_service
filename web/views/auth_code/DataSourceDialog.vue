@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AppDialog from '../../components/AppDialog.vue'
 import AppIcon from '../../components/AppIcon.vue'
 import ConfirmDialog from '../../components/ConfirmDialog.vue'
 import { authDataApi, errorDetails, errorMessage, type AuthDataSource } from '../../api'
 import { toast } from '../../composables/useToast'
-import { copyToClipboard, sourceStatusMeta } from './authDataModel'
+import { copyToClipboard, groupSourcesBySupplier, sourceStatusMeta } from './authDataModel'
 
 const props = defineProps<{
   modelValue: boolean
@@ -36,6 +36,7 @@ const rotateTarget = ref<AuthDataSource | null>(null)
 const rotateError = ref('')
 
 const busy = () => creating.value || pendingId.value !== null
+const sourceGroups = computed(() => groupSourcesBySupplier(props.sources))
 
 function clearCopiedTimer() {
   if (copiedTimer !== null) {
@@ -249,44 +250,55 @@ async function confirmRotate() {
         </div>
         <p v-if="!sources.length" class="empty-inline">暂无数据源</p>
         <div v-else class="auth-ds-list">
-          <div v-for="source in sources" :key="source.id" class="auth-ds-row">
-            <div class="auth-ds-row__main">
-              <div class="auth-ds-row__title">
-                <strong>{{ source.name }}</strong>
-                <span class="auth-ds-row__supplier">{{ source.supplierName }}</span>
-                <span class="badge" :class="sourceStatusMeta(source.status).badgeClass">
-                  <AppIcon :name="sourceStatusMeta(source.status).icon" size="xs" />
-                  {{ sourceStatusMeta(source.status).label }}
-                </span>
-              </div>
-              <div class="auth-ds-row__meta">
-                <span>令牌前缀 <code class="auth-ds-row__prefix">{{ source.tokenPrefix }}</code></span>
-                <span>{{ source.snapshotCount }} 个快照</span>
-              </div>
+          <div v-for="(group, groupIndex) in sourceGroups" :key="group.key" class="auth-ds-group">
+            <div class="auth-ds-group__head">
+              <h4 :id="`auth-ds-supplier-${groupIndex}`" class="auth-ds-group__name">{{ group.supplierName }}</h4>
+              <span class="auth-ds-group__count">{{ group.sources.length }}</span>
             </div>
-            <div class="auth-ds-row__actions">
-              <el-button
-                size="small"
-                :loading="pendingId === source.id && pendingAction === 'toggle'"
-                :disabled="pendingId !== null"
-                @click="toggleSource(source)"
-              >
-                <AppIcon
-                  v-if="!(pendingId === source.id && pendingAction === 'toggle')"
-                  :name="source.enabled ? 'ban' : 'power'"
-                  size="xs"
-                />
-                {{ source.enabled ? '停用' : '启用' }}
-              </el-button>
-              <el-button
-                size="small"
-                :loading="pendingId === source.id && pendingAction === 'rotate'"
-                :disabled="pendingId !== null"
-                @click="askRotate(source)"
-              >
-                <AppIcon v-if="!(pendingId === source.id && pendingAction === 'rotate')" name="key" size="xs" />
-                轮换令牌
-              </el-button>
+            <div
+              class="auth-ds-group__items"
+              role="group"
+              :aria-labelledby="`auth-ds-supplier-${groupIndex}`"
+            >
+              <div v-for="source in group.sources" :key="source.id" class="auth-ds-row">
+                <div class="auth-ds-row__main">
+                  <div class="auth-ds-row__title">
+                    <strong>{{ source.name }}</strong>
+                    <span class="badge" :class="sourceStatusMeta(source.status).badgeClass">
+                      <AppIcon :name="sourceStatusMeta(source.status).icon" size="xs" />
+                      {{ sourceStatusMeta(source.status).label }}
+                    </span>
+                  </div>
+                  <div class="auth-ds-row__meta">
+                    <span>令牌前缀 <code class="auth-ds-row__prefix">{{ source.tokenPrefix }}</code></span>
+                    <span>{{ source.snapshotCount }} 个快照</span>
+                  </div>
+                </div>
+                <div class="auth-ds-row__actions">
+                  <el-button
+                    size="small"
+                    :loading="pendingId === source.id && pendingAction === 'toggle'"
+                    :disabled="pendingId !== null"
+                    @click="toggleSource(source)"
+                  >
+                    <AppIcon
+                      v-if="!(pendingId === source.id && pendingAction === 'toggle')"
+                      :name="source.enabled ? 'ban' : 'power'"
+                      size="xs"
+                    />
+                    {{ source.enabled ? '停用' : '启用' }}
+                  </el-button>
+                  <el-button
+                    size="small"
+                    :loading="pendingId === source.id && pendingAction === 'rotate'"
+                    :disabled="pendingId !== null"
+                    @click="askRotate(source)"
+                  >
+                    <AppIcon v-if="!(pendingId === source.id && pendingAction === 'rotate')" name="key" size="xs" />
+                    轮换令牌
+                  </el-button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

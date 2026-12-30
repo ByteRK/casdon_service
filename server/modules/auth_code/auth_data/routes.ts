@@ -4,6 +4,10 @@ import type { Readable } from 'node:stream'
 import { HttpError } from '../../../core/errors.js'
 import type { AuthDataService } from './service.js'
 
+export interface AuthDataRouteOptions {
+  snapshotServiceUrl?: string | null
+}
+
 function routeId(request: FastifyRequest): string {
   return (request.params as { id: string }).id
 }
@@ -27,9 +31,16 @@ function requireGzipStream(request: FastifyRequest): Readable {
  * 上报路由在独立作用域内注册 `application/gzip` 自定义解析器，直接拿到原始流，
  * 不经过全局 2 MiB JSON bodyLimit，也不会把大文件缓冲进内存；大小上限由模块自行强制。
  */
-export function registerAuthDataRoutes(app: FastifyInstance, service: AuthDataService): void {
+export function registerAuthDataRoutes(
+  app: FastifyInstance,
+  service: AuthDataService,
+  options: AuthDataRouteOptions = {},
+): void {
+  const snapshotServiceUrl = options.snapshotServiceUrl ?? null
   app.register(
     async (admin) => {
+      admin.get('/settings', async () => ({ success: true, data: { snapshotServiceUrl } }))
+
       admin.get('/sources', async () => ({ success: true, data: { items: service.listSources() } }))
 
       admin.post('/sources', async (request) => ({ success: true, data: service.createSource(request.body) }))

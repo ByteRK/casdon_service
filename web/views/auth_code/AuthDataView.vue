@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
 import ContentCard from '../../components/ContentCard.vue'
 import PageHeader from '../../components/PageHeader.vue'
@@ -10,14 +10,11 @@ import { authDataApi, errorMessage, type AuthDataSnapshot, type AuthDataSource }
 import { toast } from '../../composables/useToast'
 import { formatDateTime } from '../../utils/time'
 import {
-  LOCAL_ORIGIN_PLACEHOLDER,
   PAGE_SIZE,
   formatBytes,
   formatInterval,
   formatNumber,
-  normalizeLocalOrigin,
-  persistLocalOrigin,
-  readLocalOrigin,
+  groupSourcesBySupplier,
   shortSnapshotId,
   snapshotMetrics,
   snapshotTotalPages,
@@ -36,8 +33,7 @@ const snapshotsLoading = ref(false)
 const snapshotsError = ref('')
 
 const sourcesOpen = ref(false)
-const localOrigin = ref(readLocalOrigin())
-const localOriginError = ref('')
+const snapshotServiceUrl = ref<string | null>(null)
 
 const detailOpen = ref(false)
 const detail = ref<AuthDataSnapshot | null>(null)
@@ -51,6 +47,7 @@ let detailRequest = 0
 
 const initialLoading = computed(() => sourcesLoading.value && !sources.value.length && !sourcesError.value)
 const activeSource = computed(() => sources.value.find((source) => source.id === activeSourceId.value) ?? null)
+const sourceGroups = computed(() => groupSourcesBySupplier(sources.value))
 const activeStatus = computed(() => (activeSource.value ? sourceStatusMeta(activeSource.value.status) : null))
 const latest = computed(() => activeSource.value?.latest ?? null)
 const latestMetrics = computed(() => (latest.value ? snapshotMetrics(latest.value) : []))
@@ -60,21 +57,25 @@ const detailDownloadDisabled = computed(
   () => downloadingId.value !== null && downloadingId.value !== detail.value?.id,
 )
 
-watch(localOrigin, (value) => {
-  localOriginError.value = ''
-  persistLocalOrigin(value)
-})
-
-function openLocalService() {
-  const target = normalizeLocalOrigin(localOrigin.value)
-  if (!target) {
-    localOriginError.value = '请输入 http:// 或 https:// 地址'
-    return
+async function loadSettings() {
+  try {
+    const settings = await authDataApi.settings()
+    snapshotServiceUrl.value = settings.snapshotServiceUrl ?? null
+  } catch {
+    snapshotServiceUrl.value = null
   }
-  localOriginError.value = ''
-  localOrigin.value = target
-  persistLocalOrigin(target)
-  window.open(target, '_blank', 'noopener,noreferrer')
+}
+
+function openSnapshotService() {
+  const target = snapshotServiceUrl.value
+  if (!target) return
+  try {
+    const parsed = new URL(target)
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) return
+    window.open(parsed.href, '_blank', 'noopener,noreferrer')
+  } catch {
+    // 服务端已校验配置；这里只做浏览器侧兜底。
+  }
 }
 
 function resetSnapshots() {
@@ -134,6 +135,7 @@ async function loadSnapshots(sourceId: number, page: number) {
 }
 
 async function refreshAll(preferredId?: number | null) {
+  void loadSettings()
   const previousId = activeSourceId.value
   const ok = await loadSources(preferredId)
   if (!ok) return
@@ -228,42 +230,16 @@ function retryDetail() {
           <AppIcon v-if="!(sourcesLoading || snapshotsLoading)" name="refresh" size="sm" />
           刷新
         </el-button>
+        <el-button v-if="snapshotServiceUrl" @click="openSnapshotService">
+          <AppIcon name="external" size="sm" />
+          打开快照服务
+        </el-button>
         <el-button type="primary" @click="openSources">
           <AppIcon name="server" size="sm" />
           数据源
         </el-button>
       </template>
     </PageHeader>
-
-    <section class="auth-local-bar" aria-label="本地服务">
-      <span class="auth-local-bar__icon" aria-hidden="true">
-        <AppIcon name="plug" size="md" />
-      </span>
-      <div class="auth-local-bar__body">
-        <div class="auth-local-bar__row">
-          <div class="field-stack auth-local-bar__field">
-            <label class="field-label" for="auth-local-origin">本地 MacToAuthCode 地址</label>
-            <el-input
-              id="auth-local-origin"
-              v-model="localOrigin"
-              :placeholder="LOCAL_ORIGIN_PLACEHOLDER"
-              clearable
-              :aria-invalid="localOriginError ? 'true' : undefined"
-              :aria-describedby="localOriginError ? 'auth-local-origin-error' : 'auth-local-origin-hint'"
-              @keyup.enter="openLocalService"
-            />
-          </div>
-          <el-button class="auth-local-bar__action" @click="openLocalService">
-            <AppIcon name="external" size="sm" />
-            打开本地服务
-          </el-button>
-        </div>
-        <p v-if="localOriginError" id="auth-local-origin-error" class="field-error" role="alert">
-          {{ localOriginError }}
-        </p>
-        <p v-else id="auth-local-origin-hint" class="field-hint">仅保存在本浏览器</p>
-      </div>
-    </section>
 
     <StatePanel
       v-if="initialLoading"
@@ -306,28 +282,43 @@ function retryDetail() {
             <span class="auth-source-panel__count">{{ sources.length }}</span>
           </div>
           <div class="auth-source-list">
-            <button
-              v-for="source in sources"
-              :key="source.id"
-              type="button"
-              class="auth-source-item"
-              :class="{ 'is-active': source.id === activeSourceId }"
-              :aria-pressed="source.id === activeSourceId"
-              @click="selectSource(source)"
+            <div
+              v-for="(group, groupIndex) in sourceGroups"
+              :key="group.key"
+              class="auth-source-group"
+              role="group"
+              :aria-labelledby="`auth-supplier-group-${groupIndex}`"
             >
-              <span class="auth-source-item__head">
-                <span class="auth-source-item__supplier">{{ source.supplierName }}</span>
-                <span class="badge" :class="sourceStatusMeta(source.status).badgeClass">
-                  <AppIcon :name="sourceStatusMeta(source.status).icon" size="xs" />
-                  {{ sourceStatusMeta(source.status).label }}
-                </span>
-              </span>
-              <span class="auth-source-item__name">{{ source.name }}</span>
-              <span class="auth-source-item__meta">
-                <span>{{ source.lastUploadAt ? `最近上报 ${formatDateTime(source.lastUploadAt)}` : '尚无上报' }}</span>
-                <span>{{ source.snapshotCount }} 个快照</span>
-              </span>
-            </button>
+              <div class="auth-source-group__head">
+                <h3 :id="`auth-supplier-group-${groupIndex}`" class="auth-source-group__name">
+                  {{ group.supplierName }}
+                </h3>
+                <span class="auth-source-group__count">{{ group.sources.length }}</span>
+              </div>
+              <div class="auth-source-group__items">
+                <button
+                  v-for="source in group.sources"
+                  :key="source.id"
+                  type="button"
+                  class="auth-source-item"
+                  :class="{ 'is-active': source.id === activeSourceId }"
+                  :aria-pressed="source.id === activeSourceId"
+                  @click="selectSource(source)"
+                >
+                  <span class="auth-source-item__head">
+                    <span class="auth-source-item__name">{{ source.name }}</span>
+                    <span class="badge" :class="sourceStatusMeta(source.status).badgeClass">
+                      <AppIcon :name="sourceStatusMeta(source.status).icon" size="xs" />
+                      {{ sourceStatusMeta(source.status).label }}
+                    </span>
+                  </span>
+                  <span class="auth-source-item__meta">
+                    <span>{{ source.lastUploadAt ? `最近上报 ${formatDateTime(source.lastUploadAt)}` : '尚无上报' }}</span>
+                    <span>{{ source.snapshotCount }} 个快照</span>
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         </aside>
 

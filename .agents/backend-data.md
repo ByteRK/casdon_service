@@ -38,8 +38,9 @@
 - 快照摘要含授权码总数/可用/已分配/PID 数、主库审计条数与导入批次数；旧库没有 `import_batches` 时为 0。数据源状态：停用优先、无快照 `never`、超过 `2 × uploadIntervalMinutes + 60 分钟` 为 `stale`，否则 `ok`。
 - 下载接口动态生成完整 tar.gz（清单 + 主库 + 清单引用的归档），必须通过管理端会话鉴权；下载临时文件用后清理，不能把 `<dataDir>/auth-data/` 放入静态目录。缺少/被篡改的资产不返回半截文件（409/500 JSON）。
 - 默认上传限额 512 MiB（压缩）/1 GiB（解压），可由 `modules["auth-data"].maxUploadBytes`、`maxExtractedBytes` 调整（正整数）；不要通过提高全局 2 MB JSON bodyLimit 来支持上传。
-- 归档独立、按内容变化上传；快照清单固定引用归档版本。测试覆盖见 `tests/auth-data-api.test.ts`（16 项）；数据源与令牌、幂等、缺失归档 422、完整包下载、限额、旧快照摘要等都必须保持。
+- `GET /api/admin/auth_code/auth_data/v1/settings` 返回 `{snapshotServiceUrl}`（仅管理端会话可访问）；值来自 `modules["auth-data"].snapshotServiceUrl`，未配置/空串返回 `null`。非空时必须是绝对 http/https 地址，不允许空白、用户名/密码、query 或 hash，只保留协议、主机与路径；配置非法时启动失败。页面不保存地址到浏览器，也不直接调用该服务。
+- 归档独立、按内容变化上传；快照清单固定引用归档版本。测试覆盖见 `tests/auth-data-api.test.ts`（17 项）；数据源与令牌、幂等、缺失归档 422、完整包下载、限额、旧快照摘要等都必须保持。
 
 ## 测试
 
-`yarn test`：9 文件 / 57 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`、`tests/auth.test.ts`；改 auth-data → `tests/auth-data-api.test.ts` 与 `tests/auth-data-design.test.ts`。测试只使用临时目录、合成数据库与示例规则，不使用/不写入真实 `data/`。
+`yarn test`：9 文件 / 58 用例；改迁移 → `tests/migrations.test.ts`；改校验/签名/API/操作密码 → `tests/profiles-validation.test.ts`、`tests/profiles-signature.test.ts`、`tests/profiles-api.test.ts`、`tests/config.test.ts`、`tests/auth.test.ts`；改 auth-data → `tests/auth-data-api.test.ts` 与 `tests/auth-data-design.test.ts`。测试只使用临时目录、合成数据库与示例规则，不使用/不写入真实 `data/`。

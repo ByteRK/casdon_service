@@ -99,6 +99,7 @@ Casdon 服务端
 - 上报端不使用管理员 Cookie；未知令牌 401、停用数据源 403；令牌明文仅在创建/轮换响应返回一次。
 - 快照主库/归档上传与处理走独立 `application/gzip` 流式入口（默认限额 512 MiB 压缩 / 1 GiB 解压，可由可选 `modules["auth-data"]` 配置覆盖），不受全局 2 MB JSON bodyLimit 限制。
 - 管理页只展示快照清单、摘要、校验信息和完整包下载，不浏览授权码明细；明细由下载后的本地 MacToAuthCode 镜像查看。
+- 数据管理页按供应商分组展示数据源（同供应商忽略大小写归到一组）；“打开快照服务”按钮位于页头右上角，地址通过 `GET /settings` 从 `modules["auth-data"].snapshotServiceUrl` 读取，未配置则隐藏，不再使用输入框或浏览器 localStorage。
 
 ## 4. 目录职责
 

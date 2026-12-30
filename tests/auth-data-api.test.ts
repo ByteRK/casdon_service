@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../server/app.js'
 import type { AppConfig } from '../server/config.js'
+import { normalizeSnapshotServiceUrl } from '../server/modules/auth_code/auth_data/index.js'
 import type {
   AuthDataArchiveEntry,
   AuthDataArchiveUploadResult,
@@ -449,6 +450,7 @@ describe('auth_data module: sources, uploads, snapshots and downloads', () => {
     const ctx = await createTestContext()
     try {
       for (const [method, url] of [
+        ['GET', `${ADMIN_BASE}/settings`],
         ['GET', `${ADMIN_BASE}/sources`],
         ['POST', `${ADMIN_BASE}/sources`],
         ['GET', `${ADMIN_BASE}/snapshots`],
@@ -461,6 +463,9 @@ describe('auth_data module: sources, uploads, snapshots and downloads', () => {
       }
 
       const cookie = await loginCookie(ctx.app, ctx.config)
+      const settings = await ctx.app.inject({ method: 'GET', url: `${ADMIN_BASE}/settings`, headers: { cookie } })
+      expect(settings.statusCode).toBe(200)
+      expect(settings.json()).toEqual({ success: true, data: { snapshotServiceUrl: null } })
       const main = await createSource(ctx.app, cookie, '  Acme  ', '  Main  ')
       const zeta = await createSource(ctx.app, cookie, 'Zeta', 'Primary')
       const alpha = await createSource(ctx.app, cookie, 'Acme', 'Alpha')
@@ -583,6 +588,49 @@ describe('auth_data module: sources, uploads, snapshots and downloads', () => {
         (await adminJson(ctx.app, cookie, 'POST', `${ADMIN_BASE}/sources/999999/token`, {})).statusCode,
       ).toBe(404)
       expect((await adminJson(ctx.app, cookie, 'POST', `${ADMIN_BASE}/sources/abc/token`, {})).statusCode).toBe(400)
+    } finally {
+      await ctx.close()
+    }
+  })
+
+  it('exposes the configured snapshot service URL and validates its config value', async () => {
+    expect(normalizeSnapshotServiceUrl(undefined)).toBeNull()
+    expect(normalizeSnapshotServiceUrl(null)).toBeNull()
+    expect(normalizeSnapshotServiceUrl('')).toBeNull()
+    expect(normalizeSnapshotServiceUrl('   ')).toBeNull()
+    expect(normalizeSnapshotServiceUrl('  http://127.0.0.1:8080/  ')).toBe('http://127.0.0.1:8080')
+    expect(normalizeSnapshotServiceUrl('https://snapshots.example.com:8443/mirror')).toBe(
+      'https://snapshots.example.com:8443/mirror',
+    )
+    for (const invalid of [
+      '127.0.0.1:8080',
+      'ftp://127.0.0.1:8080',
+      'javascript:alert(1)',
+      'http://user:pass@127.0.0.1:8080',
+      'http://127.0.0.1:8080/?tab=1',
+      'http://127.0.0.1:8080/#top',
+      'http://127.0.0.1:8080/a b',
+      42,
+      true,
+    ]) {
+      expect(() => normalizeSnapshotServiceUrl(invalid), `should reject ${JSON.stringify(invalid)}`).toThrow()
+    }
+
+    const ctx = await createTestContext({
+      modules: { 'auth-data': { snapshotServiceUrl: '  https://snapshots.example.com/mirror  ' } },
+    })
+    try {
+      const cookie = await loginCookie(ctx.app, ctx.config)
+      const response = await ctx.app.inject({
+        method: 'GET',
+        url: `${ADMIN_BASE}/settings`,
+        headers: { cookie },
+      })
+      expect(response.statusCode).toBe(200)
+      expect(response.json()).toEqual({
+        success: true,
+        data: { snapshotServiceUrl: 'https://snapshots.example.com/mirror' },
+      })
     } finally {
       await ctx.close()
     }
